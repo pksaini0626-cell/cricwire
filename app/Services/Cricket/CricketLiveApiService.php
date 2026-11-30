@@ -928,82 +928,35 @@ class CricketLiveApiService
             }
         }
 
-        // Score normalization (prefer fresh scorecard / miniscore over stale baseMatch when available)
-        $scoreA = '';
-        $scoreB = '';
-        $combinedScore = $baseMatch['score'] ?? '';
-
-        if (!empty($scorecardData) && is_array($scorecardData)) {
-            $teamAName = strtolower(trim((string) ($baseMatch['team_a'] ?? '')));
-            $teamBName = strtolower(trim((string) ($baseMatch['team_b'] ?? '')));
-            $teamAShort = strtolower(trim((string) ($baseMatch['team_a_short'] ?? '')));
-            $teamBShort = strtolower(trim((string) ($baseMatch['team_b_short'] ?? '')));
-
-            foreach ($scorecardData as $idx => $inn) {
-                if (!is_array($inn)) continue;
-                $inTeam = $inn['bat_team'] ?? $inn['team']['name'] ?? $inn['team']['short_name'] ?? $inn['team_name'] ?? '';
-                $inTeamShort = $inn['bat_team_short'] ?? $inn['team']['short_name'] ?? '';
-                $inScore = trim((string) ($inn['score'] ?? ''));
-
-                if ($inScore === '' && isset($inn['team']['score'])) {
-                    $r = $inn['team']['score'] ?? 0;
-                    $w = $inn['team']['wicket'] ?? 0;
-                    $ov = $inn['team']['over'] ?? '';
-                    $inScore = "{$r}/{$w}" . ($ov !== '' ? " ({$ov} ov)" : '');
-                }
-
-                if ($inScore !== '') {
-                    $inTeamLower = strtolower(trim((string) $inTeam));
-                    $inTeamShortLower = strtolower(trim((string) $inTeamShort));
-
-                    $isTeamA = ($inTeamLower && ($inTeamLower === $teamAName || ($teamAName && (str_contains($teamAName, $inTeamLower) || str_contains($inTeamLower, $teamAName)))))
-                        || ($inTeamShortLower && ($inTeamShortLower === $teamAShort || ($teamAShort && str_contains($teamAShort, $inTeamShortLower))));
-
-                    $isTeamB = ($inTeamLower && ($inTeamLower === $teamBName || ($teamBName && (str_contains($teamBName, $inTeamLower) || str_contains($inTeamLower, $teamBName)))))
-                        || ($inTeamShortLower && ($inTeamShortLower === $teamBShort || ($teamBShort && str_contains($teamBShort, $inTeamShortLower))));
-
-                    if ($isTeamA) {
-                        $scoreA = $inScore;
-                    } elseif ($isTeamB) {
-                        $scoreB = $inScore;
-                    } elseif ($idx === 0 && $scoreA === '') {
-                        $scoreA = $inScore;
-                    } elseif ($idx === 1 && $scoreB === '') {
-                        $scoreB = $inScore;
-                    }
-                }
-            }
-        }
-
+        // Score normalization (prefer fresh miniscore from commentary, then scorecard, then baseMatch)
         $miniscore = $commRes['miniscore'] ?? null;
-        if (is_array($miniscore) && !empty($miniscore['innings_scores']) && is_array($miniscore['innings_scores'])) {
-            foreach ($miniscore['innings_scores'] as $innS) {
-                if (!is_array($innS)) continue;
-                $innScoreStr = ($innS['score'] ?? 0) . '/' . ($innS['wickets'] ?? 0) . (isset($innS['overs']) ? " ({$innS['overs']} ov)" : '');
-                $innBatTeam = strtolower(trim((string) ($innS['bat_team'] ?? '')));
-                $tAShortLower = strtolower(trim((string) ($baseMatch['team_a_short'] ?? '')));
-                $tBShortLower = strtolower(trim((string) ($baseMatch['team_b_short'] ?? '')));
+        $scorecardScores = $this->extractScoresFromScorecard($scorecardData, $baseMatch);
+        $miniScores = is_array($miniscore)
+            ? $this->extractScoresFromMiniscore($miniscore, $baseMatch)
+            : ['score_a' => '', 'score_b' => '', 'over_a' => '', 'over_b' => '', 'active_side' => null];
 
-                if ($innBatTeam !== '' && ($innBatTeam === $tAShortLower || ($tAShortLower && str_contains($tAShortLower, $innBatTeam)))) {
-                    $scoreA = $innScoreStr;
-                } elseif ($innBatTeam !== '' && ($innBatTeam === $tBShortLower || ($tBShortLower && str_contains($tBShortLower, $innBatTeam)))) {
-                    $scoreB = $innScoreStr;
-                }
-            }
+        $baseScoreA = (string) ($baseMatch['score_a'] ?? $baseMatch['team_a_scores'] ?? $baseMatch['team_a_score'] ?? '');
+        $baseScoreB = (string) ($baseMatch['score_b'] ?? $baseMatch['team_b_scores'] ?? $baseMatch['team_b_score'] ?? '');
+
+        $scoreA = $this->pickFresherScoreString($scorecardScores['score_a'], $baseScoreA);
+        $scoreA = $this->pickFresherScoreString($miniScores['score_a'], $scoreA);
+
+        $scoreB = $this->pickFresherScoreString($scorecardScores['score_b'], $baseScoreB);
+        $scoreB = $this->pickFresherScoreString($miniScores['score_b'], $scoreB);
+
+        if ($scoreA === '' && $scoreB === '' && !empty($baseMatch['score'])) {
+            $scoreA = (string) $baseMatch['score'];
         }
 
-        if ($scoreA === '') {
-            $scoreA = (string) ($baseMatch['score_a'] ?? $baseMatch['team_a_scores'] ?? $baseMatch['team_a_score'] ?? '');
-        }
-        if ($scoreB === '') {
-            $scoreB = (string) ($baseMatch['score_b'] ?? $baseMatch['team_b_scores'] ?? $baseMatch['team_b_score'] ?? '');
-        }
-        if ($scoreA === '' && $scoreB === '' && $combinedScore !== '') {
-            $scoreA = $combinedScore;
-        }
-        if ($combinedScore === '') {
-            $combinedScore = $scoreA ?: $scoreB;
-        }
+        // Keep combinedScore aligned with the latest active batting innings rather than stale baseMatch['score']
+        $combinedScore = ($miniScores['active_side'] === 'b' && $scoreB !== '')
+            ? $scoreB
+            : (($scoreB !== '' && $scoreA !== '') ? $scoreB : ($scoreA ?: ($scoreB ?: (string) ($baseMatch['score'] ?? ''))));
+
+        $overA = $this->extractOversFromScore($scoreA) ?: ($miniScores['over_a'] ?: ($scorecardScores['over_a'] ?: (string) ($baseMatch['team_a_over'] ?? $baseMatch['over_a'] ?? '')));
+        $overB = $this->extractOversFromScore($scoreB) ?: ($miniScores['over_b'] ?: ($scorecardScores['over_b'] ?: (string) ($baseMatch['team_b_over'] ?? $baseMatch['over_b'] ?? '')));
+        $overA = \App\Helpers\CricketMatchFormatter::normalizeOvers($overA);
+        $overB = \App\Helpers\CricketMatchFormatter::normalizeOvers($overB);
 
         // Batters normalization
         $batters = [];
@@ -1141,7 +1094,21 @@ class CricketLiveApiService
             18
         );
         $latestBall = !empty($commentaryData) ? $commentaryData[0] : null;
-        $statusText = (string) ($miniscore['status'] ?? $baseMatch['result'] ?? $baseMatch['status_note'] ?? $baseMatch['status'] ?? $baseMatch['state'] ?? 'Live');
+        if (is_array($latestBall) && !empty($recentBalls)) {
+            $latestNormalized = $recentBalls[count($recentBalls) - 1];
+            $latestBall['raw_label'] = $latestBall['raw_label'] ?? ($latestNormalized['raw_label'] ?? null);
+            $latestBall['event_type'] = $latestBall['event_type'] ?? ($latestNormalized['event_type'] ?? null);
+        }
+
+        $miniStatus = is_array($miniscore) ? trim((string) ($miniscore['status'] ?? $miniscore['custom_status'] ?? '')) : '';
+        $statusText = (string) ($miniStatus !== '' ? $miniStatus : ($baseMatch['result'] ?? $baseMatch['status_note'] ?? $baseMatch['status'] ?? $baseMatch['state'] ?? 'Live'));
+        $needRunBall = (string) ($baseMatch['need_run_ball'] ?? '');
+        if ($miniStatus !== '' && preg_match('/\b(need|trail|lead|target|won|tie|draw)\b/i', $miniStatus)) {
+            $needRunBall = $miniStatus;
+        } elseif ($needRunBall === '' && $miniStatus !== '') {
+            $needRunBall = $miniStatus;
+        }
+
         $nowIso = now()->toIso8601String();
 
         $built = array_merge($baseMatch, [
@@ -1158,8 +1125,14 @@ class CricketLiveApiService
             'team_b_scores' => $scoreB,
             'team_a_score' => $scoreA,
             'team_b_score' => $scoreB,
+            'team_a_over' => $overA,
+            'team_b_over' => $overB,
+            'over_a' => $overA,
+            'over_b' => $overB,
             'status' => $statusText,
             'statusText' => $statusText,
+            'status_note' => $miniStatus !== '' ? $miniStatus : ($baseMatch['status_note'] ?? $statusText),
+            'need_run_ball' => $needRunBall,
             'state' => $baseMatch['state'] ?? 'Live',
             'result' => $baseMatch['result'] ?? '',
             'batters' => $batters,
@@ -1194,6 +1167,505 @@ class CricketLiveApiService
     }
 
     /**
+     * Apply a freshly fetched commentary response (including miniscore, batters, bowlers, recent_balls)
+     * onto an existing match payload so commentary never runs ahead of live scores.
+     */
+    public function applyCommentaryToPayload(array $payload, array $commRes): array
+    {
+        if (empty($commRes)) {
+            return $payload;
+        }
+
+        $commentaryData = $commRes['commentary'] ?? [];
+        if (!empty($commentaryData)) {
+            $payload['commentary'] = $commentaryData;
+        }
+
+        $miniscore = $commRes['miniscore'] ?? null;
+        if (is_array($miniscore) && !empty($miniscore)) {
+            $miniScores = $this->extractScoresFromMiniscore($miniscore, $payload);
+            $scoreA = $this->pickFresherScoreString($miniScores['score_a'], (string) ($payload['score_a'] ?? $payload['team_a_scores'] ?? ''));
+            $scoreB = $this->pickFresherScoreString($miniScores['score_b'], (string) ($payload['score_b'] ?? $payload['team_b_scores'] ?? ''));
+
+            if ($scoreA !== '') {
+                $payload['score_a'] = $scoreA;
+                $payload['team_a_scores'] = $scoreA;
+                $payload['team_a_score'] = $scoreA;
+                $overA = $this->extractOversFromScore($scoreA) ?: $miniScores['over_a'];
+                if ($overA !== '') {
+                    $payload['team_a_over'] = \App\Helpers\CricketMatchFormatter::normalizeOvers($overA);
+                    $payload['over_a'] = $payload['team_a_over'];
+                }
+            }
+            if ($scoreB !== '') {
+                $payload['score_b'] = $scoreB;
+                $payload['team_b_scores'] = $scoreB;
+                $payload['team_b_score'] = $scoreB;
+                $overB = $this->extractOversFromScore($scoreB) ?: $miniScores['over_b'];
+                if ($overB !== '') {
+                    $payload['team_b_over'] = \App\Helpers\CricketMatchFormatter::normalizeOvers($overB);
+                    $payload['over_b'] = $payload['team_b_over'];
+                }
+            }
+
+            $activeCombined = ($miniScores['active_side'] === 'b' && $scoreB !== '')
+                ? $scoreB
+                : (($scoreB !== '' && $scoreA !== '') ? $scoreB : ($scoreA ?: $scoreB));
+            if ($activeCombined !== '') {
+                $payload['score'] = $activeCombined;
+            }
+
+            $batters = [];
+            if (!empty($miniscore['striker']['name'])) {
+                $batters[] = [
+                    'name' => $miniscore['striker']['name'],
+                    'runs' => $miniscore['striker']['runs'] ?? 0,
+                    'run' => $miniscore['striker']['runs'] ?? 0,
+                    'balls' => $miniscore['striker']['balls'] ?? 0,
+                    'ball' => $miniscore['striker']['balls'] ?? 0,
+                    'fours' => $miniscore['striker']['fours'] ?? 0,
+                    'sixes' => $miniscore['striker']['sixes'] ?? 0,
+                    'strike_rate' => $miniscore['striker']['strike_rate'] ?? '0.00',
+                    'is_striker' => true,
+                ];
+            }
+            if (!empty($miniscore['non_striker']['name'])) {
+                $batters[] = [
+                    'name' => $miniscore['non_striker']['name'],
+                    'runs' => $miniscore['non_striker']['runs'] ?? 0,
+                    'run' => $miniscore['non_striker']['runs'] ?? 0,
+                    'balls' => $miniscore['non_striker']['balls'] ?? 0,
+                    'ball' => $miniscore['non_striker']['balls'] ?? 0,
+                    'fours' => $miniscore['non_striker']['fours'] ?? 0,
+                    'sixes' => $miniscore['non_striker']['sixes'] ?? 0,
+                    'strike_rate' => $miniscore['non_striker']['strike_rate'] ?? '0.00',
+                    'is_striker' => false,
+                ];
+            }
+            if (!empty($batters)) {
+                $payload['batters'] = $batters;
+                $payload['live_batters'] = $batters;
+                $payload['batsman'] = $batters;
+            }
+
+            if (!empty($miniscore['bowler_striker']['name'])) {
+                $b = $miniscore['bowler_striker'];
+                $currentBowler = [
+                    'name' => $b['name'],
+                    'overs' => \App\Helpers\CricketMatchFormatter::normalizeOvers($b['overs'] ?? $b['over'] ?? '0.0'),
+                    'over' => \App\Helpers\CricketMatchFormatter::normalizeOvers($b['overs'] ?? $b['over'] ?? '0.0'),
+                    'maidens' => $b['maidens'] ?? $b['maiden'] ?? 0,
+                    'maiden' => $b['maidens'] ?? $b['maiden'] ?? 0,
+                    'runs' => $b['runs'] ?? $b['run'] ?? 0,
+                    'run' => $b['runs'] ?? $b['run'] ?? 0,
+                    'wickets' => $b['wickets'] ?? $b['wicket'] ?? 0,
+                    'wicket' => $b['wickets'] ?? $b['wicket'] ?? 0,
+                    'economy' => $b['economy'] ?? '0.00',
+                    'is_current' => true,
+                ];
+                $existingBowlers = is_array($payload['bowler'] ?? null) ? $payload['bowler'] : [];
+                $mergedBowlers = [$currentBowler];
+                foreach ($existingBowlers as $eb) {
+                    if (is_array($eb) && !empty($eb['name']) && strcasecmp(trim((string) $eb['name']), trim((string) $currentBowler['name'])) !== 0) {
+                        $eb['is_current'] = false;
+                        $mergedBowlers[] = $eb;
+                        break;
+                    }
+                }
+                $payload['bowler'] = $mergedBowlers;
+                $payload['live_bowler'] = $currentBowler;
+                $payload['live_bowlers'] = $mergedBowlers;
+            }
+
+            $miniStatus = trim((string) ($miniscore['status'] ?? $miniscore['custom_status'] ?? ''));
+            if ($miniStatus !== '') {
+                $payload['status'] = $miniStatus;
+                $payload['statusText'] = $miniStatus;
+                $payload['status_note'] = $miniStatus;
+                if (preg_match('/\b(need|trail|lead|target|won|tie|draw)\b/i', $miniStatus)) {
+                    $payload['need_run_ball'] = $miniStatus;
+                }
+            }
+        }
+
+        if (!empty($commentaryData)) {
+            $recentBalls = $this->extractRecentBalls(
+                $commentaryData,
+                is_array($payload['over_history'] ?? $payload['overHistory'] ?? $payload['recent_overs'] ?? null)
+                    ? ($payload['over_history'] ?? $payload['overHistory'] ?? $payload['recent_overs'])
+                    : [],
+                18
+            );
+            if (!empty($recentBalls)) {
+                $payload['recent_balls'] = $recentBalls;
+            }
+            $latestBall = $commentaryData[0];
+            if (is_array($latestBall) && !empty($recentBalls)) {
+                $latestNormalized = $recentBalls[count($recentBalls) - 1];
+                $latestBall['raw_label'] = $latestBall['raw_label'] ?? ($latestNormalized['raw_label'] ?? null);
+                $latestBall['event_type'] = $latestBall['event_type'] ?? ($latestNormalized['event_type'] ?? null);
+            }
+            $payload['latest_ball'] = $latestBall;
+        }
+
+        $nowIso = now()->toIso8601String();
+        $payload['server_updated_at'] = $nowIso;
+        $payload['server_fetched_at'] = $nowIso;
+        $payload['updated_at'] = $nowIso;
+        $payload['timestamp'] = time();
+
+        return $this->enrichFastMatchPayload($payload);
+    }
+
+    /**
+     * Extract per-team innings scores and active overs from scorecard innings array.
+     *
+     * @return array{score_a: string, score_b: string, over_a: string, over_b: string}
+     */
+    protected function extractScoresFromScorecard(array $scorecardData, array $baseMatch): array
+    {
+        $teamAInnings = [];
+        $teamBInnings = [];
+        $overA = '';
+        $overB = '';
+
+        foreach (array_values($scorecardData) as $idx => $inn) {
+            if (!is_array($inn)) {
+                continue;
+            }
+            $inTeam = (string) ($inn['bat_team'] ?? $inn['batting_team'] ?? $inn['team']['name'] ?? $inn['team']['short_name'] ?? $inn['team_name'] ?? '');
+            $inTeamShort = (string) ($inn['bat_team_short'] ?? $inn['team']['short_name'] ?? '');
+            $inScore = trim((string) ($inn['score'] ?? $inn['score_str'] ?? ''));
+            $inOver = (string) ($inn['overs'] ?? $inn['over'] ?? $inn['team']['over'] ?? '');
+
+            if ($inScore === '' && isset($inn['team']['score'])) {
+                $r = $inn['team']['score'] ?? 0;
+                $w = $inn['team']['wicket'] ?? 0;
+                $ov = $inn['team']['over'] ?? '';
+                $inScore = "{$r}/{$w}" . ($ov !== '' ? " ({$ov} ov)" : '');
+            } elseif ($inScore === '' && isset($inn['runs'])) {
+                $r = $inn['runs'] ?? 0;
+                $w = $inn['wickets'] ?? $inn['wkts'] ?? 0;
+                $inScore = "{$r}/{$w}" . ($inOver !== '' ? " ({$inOver} ov)" : '');
+            }
+
+            if ($inScore === '') {
+                continue;
+            }
+
+            $side = $this->matchTeamSide($inTeam, $inTeamShort, $baseMatch);
+            if ($side === null) {
+                $side = ($idx % 2 === 0) ? 'a' : 'b';
+            }
+
+            if ($side === 'a') {
+                $teamAInnings[] = $inScore;
+                if ($inOver !== '') {
+                    $overA = $inOver;
+                }
+            } else {
+                $teamBInnings[] = $inScore;
+                if ($inOver !== '') {
+                    $overB = $inOver;
+                }
+            }
+        }
+
+        return [
+            'score_a' => implode(' & ', $teamAInnings),
+            'score_b' => implode(' & ', $teamBInnings),
+            'over_a' => $overA,
+            'over_b' => $overB,
+        ];
+    }
+
+    /**
+     * Extract per-team innings scores and active overs from commentary miniscore payload.
+     *
+     * @return array{score_a: string, score_b: string, over_a: string, over_b: string, active_side: ?string}
+     */
+    protected function extractScoresFromMiniscore(array $miniscore, array $baseMatch): array
+    {
+        $teamAInnings = [];
+        $teamBInnings = [];
+        $overA = '';
+        $overB = '';
+        $activeSide = null;
+
+        if (!empty($miniscore['innings_scores']) && is_array($miniscore['innings_scores'])) {
+            foreach (array_values($miniscore['innings_scores']) as $idx => $innS) {
+                if (!is_array($innS)) {
+                    continue;
+                }
+                $runs = $innS['score'] ?? $innS['runs'] ?? null;
+                if ($runs === null && empty($innS['score_str'])) {
+                    continue;
+                }
+                $wkts = $innS['wickets'] ?? $innS['wkts'] ?? 0;
+                $ov = $innS['overs'] ?? $innS['over'] ?? '';
+                $innScoreStr = !empty($innS['score_str'])
+                    ? trim((string) $innS['score_str'])
+                    : ("{$runs}/{$wkts}" . ($ov !== '' && $ov !== null ? " ({$ov} ov)" : ''));
+
+                $innTeam = (string) ($innS['bat_team_name'] ?? $innS['team_name'] ?? $innS['bat_team'] ?? $innS['team'] ?? '');
+                $innShort = (string) ($innS['bat_team'] ?? $innS['bat_team_short'] ?? $innS['short_name'] ?? '');
+
+                $side = $this->matchTeamSide($innTeam, $innShort, $baseMatch);
+                if ($side === null) {
+                    $side = ($idx % 2 === 0) ? 'a' : 'b';
+                }
+
+                if ($side === 'a') {
+                    $teamAInnings[] = $innScoreStr;
+                    if ($ov !== '' && $ov !== null) {
+                        $overA = (string) $ov;
+                    }
+                } else {
+                    $teamBInnings[] = $innScoreStr;
+                    if ($ov !== '' && $ov !== null) {
+                        $overB = (string) $ov;
+                    }
+                }
+                $activeSide = $side;
+            }
+        } elseif (isset($miniscore['score']) || isset($miniscore['runs']) || isset($miniscore['bat_team_score'])) {
+            $runs = $miniscore['score'] ?? $miniscore['runs'] ?? $miniscore['bat_team_score'] ?? null;
+            if ($runs !== null && $runs !== '') {
+                $wkts = $miniscore['wickets'] ?? $miniscore['wkts'] ?? 0;
+                $ov = $miniscore['overs'] ?? $miniscore['over'] ?? '';
+                $innScoreStr = is_numeric($runs)
+                    ? ("{$runs}/{$wkts}" . ($ov !== '' && $ov !== null ? " ({$ov} ov)" : ''))
+                    : trim((string) $runs);
+
+                $innTeam = (string) ($miniscore['bat_team_name'] ?? $miniscore['bat_team'] ?? '');
+                $innShort = (string) ($miniscore['bat_team_short'] ?? $miniscore['bat_team'] ?? '');
+                $side = $this->matchTeamSide($innTeam, $innShort, $baseMatch);
+
+                if ($side === 'b') {
+                    $teamBInnings[] = $innScoreStr;
+                    $overB = (string) $ov;
+                    $activeSide = 'b';
+                } elseif ($side === 'a') {
+                    $teamAInnings[] = $innScoreStr;
+                    $overA = (string) $ov;
+                    $activeSide = 'a';
+                }
+            }
+        }
+
+        return [
+            'score_a' => implode(' & ', $teamAInnings),
+            'score_b' => implode(' & ', $teamBInnings),
+            'over_a' => $overA,
+            'over_b' => $overB,
+            'active_side' => $activeSide,
+        ];
+    }
+
+    /**
+     * Match a team name/short code from commentary or scorecard to 'a' or 'b'.
+     */
+    protected function matchTeamSide(string $candidateName, string $candidateShort, array $baseMatch): ?string
+    {
+        $raw = is_array($baseMatch['raw'] ?? null) ? $baseMatch['raw'] : [];
+
+        $aliasesA = array_values(array_unique(array_filter(array_map(
+            static fn ($v) => strtolower(trim((string) $v)),
+            [
+                $baseMatch['team_a'] ?? '',
+                $baseMatch['team_a_short'] ?? '',
+                $baseMatch['team1'] ?? '',
+                $baseMatch['team1_short'] ?? '',
+                $raw['first_team']['full_name'] ?? '',
+                $raw['first_team']['name'] ?? '',
+                $raw['first_team']['short_name'] ?? '',
+                !empty($baseMatch['team_a']) ? self::generateTeamShort((string) $baseMatch['team_a']) : '',
+            ]
+        ))));
+
+        $aliasesB = array_values(array_unique(array_filter(array_map(
+            static fn ($v) => strtolower(trim((string) $v)),
+            [
+                $baseMatch['team_b'] ?? '',
+                $baseMatch['team_b_short'] ?? '',
+                $baseMatch['team2'] ?? '',
+                $baseMatch['team2_short'] ?? '',
+                $raw['second_team']['full_name'] ?? '',
+                $raw['second_team']['name'] ?? '',
+                $raw['second_team']['short_name'] ?? '',
+                !empty($baseMatch['team_b']) ? self::generateTeamShort((string) $baseMatch['team_b']) : '',
+            ]
+        ))));
+
+        $candidates = array_values(array_unique(array_filter([
+            strtolower(trim($candidateShort)),
+            strtolower(trim($candidateName)),
+        ])));
+
+        if (empty($candidates)) {
+            return null;
+        }
+
+        // 1. Exact match
+        foreach ($candidates as $cand) {
+            $inA = in_array($cand, $aliasesA, true);
+            $inB = in_array($cand, $aliasesB, true);
+            if ($inA && !$inB) {
+                return 'a';
+            }
+            if ($inB && !$inA) {
+                return 'b';
+            }
+        }
+
+        // 2. Substring match
+        foreach ($candidates as $cand) {
+            if (strlen($cand) < 2) {
+                continue;
+            }
+            $matchA = false;
+            foreach ($aliasesA as $a) {
+                if ($a !== '' && (str_contains($a, $cand) || str_contains($cand, $a))) {
+                    $matchA = true;
+                    break;
+                }
+            }
+            $matchB = false;
+            foreach ($aliasesB as $b) {
+                if ($b !== '' && (str_contains($b, $cand) || str_contains($cand, $b))) {
+                    $matchB = true;
+                    break;
+                }
+            }
+            if ($matchA && !$matchB) {
+                return 'a';
+            }
+            if ($matchB && !$matchA) {
+                return 'b';
+            }
+        }
+
+        // 3. Initialism / ordered-letter abbreviation match (e.g., SRH -> Sunrisers Hyderabad, PBKS -> Punjab Kings)
+        $isSubsequence = static function (string $needle, string $haystack): bool {
+            $needle = preg_replace('/[^a-z0-9]/', '', $needle);
+            $haystack = preg_replace('/[^a-z0-9]/', '', $haystack);
+            if ($needle === '' || $haystack === '' || strlen($needle) > strlen($haystack)) {
+                return false;
+            }
+            $pos = 0;
+            $len = strlen($needle);
+            for ($i = 0; $i < $len; $i++) {
+                $found = strpos($haystack, $needle[$i], $pos);
+                if ($found === false) {
+                    return false;
+                }
+                $pos = $found + 1;
+            }
+            return true;
+        };
+
+        foreach ($candidates as $cand) {
+            if (strlen($cand) < 2 || strlen($cand) > 6) {
+                continue;
+            }
+            $matchA = false;
+            foreach ($aliasesA as $a) {
+                if (strlen($a) > strlen($cand) && $isSubsequence($cand, $a)) {
+                    $matchA = true;
+                    break;
+                }
+            }
+            $matchB = false;
+            foreach ($aliasesB as $b) {
+                if (strlen($b) > strlen($cand) && $isSubsequence($cand, $b)) {
+                    $matchB = true;
+                    break;
+                }
+            }
+            if ($matchA && !$matchB) {
+                return 'a';
+            }
+            if ($matchB && !$matchA) {
+                return 'b';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Pick the fresher of two score strings for the same team so newer miniscore/scorecard
+     * values are never overwritten by older cached values.
+     */
+    protected function pickFresherScoreString(string $preferred, string $fallback): string
+    {
+        $preferred = trim($preferred);
+        $fallback = trim($fallback);
+
+        if (MatchStateNormalizer::isEmptyScore($preferred)) {
+            return MatchStateNormalizer::isEmptyScore($fallback) ? '' : $fallback;
+        }
+        if (MatchStateNormalizer::isEmptyScore($fallback)) {
+            return $preferred;
+        }
+
+        $parseProgress = static function (string $score): array {
+            $innings = array_filter(array_map('trim', explode('&', $score)));
+            $inningsCount = count($innings);
+            $last = end($innings) ?: $score;
+
+            $runs = 0;
+            $wickets = 0;
+            $balls = -1;
+
+            if (preg_match('/(\d+)\s*[\/\-]\s*(\d+)/', $last, $mScore)) {
+                $runs = (int) $mScore[1];
+                $wickets = (int) $mScore[2];
+            } elseif (preg_match('/^(\d+)/', $last, $mRuns)) {
+                $runs = (int) $mRuns[1];
+            }
+
+            if (preg_match('/\((\d+)(?:\.(\d+))?\s*(?:ov)?\)/i', $last, $mOv)) {
+                $balls = ((int) $mOv[1] * 6) + (int) ($mOv[2] ?? 0);
+            }
+
+            return [$inningsCount, $balls, $runs, $wickets];
+        };
+
+        [$pInn, $pBalls, $pRuns, $pWkts] = $parseProgress($preferred);
+        [$fInn, $fBalls, $fRuns, $fWkts] = $parseProgress($fallback);
+
+        if ($pInn !== $fInn) {
+            return $pInn > $fInn ? $preferred : $fallback;
+        }
+        if ($pBalls >= 0 && $fBalls >= 0 && $pBalls !== $fBalls) {
+            return $pBalls > $fBalls ? $preferred : $fallback;
+        }
+        if ($pRuns !== $fRuns) {
+            return $pRuns > $fRuns ? $preferred : $fallback;
+        }
+        if ($pWkts !== $fWkts) {
+            return $pWkts > $fWkts ? $preferred : $fallback;
+        }
+
+        return $preferred;
+    }
+
+    /**
+     * Extract overs number from a formatted score string like "145/3 (15.2 ov)".
+     */
+    protected function extractOversFromScore(string $score): string
+    {
+        if ($score === '' || str_contains($score, '&')) {
+            return '';
+        }
+        if (preg_match('/\((\d+(?:\.\d+)?)\s*(?:ov)?\)/i', $score, $m)) {
+            return $m[1];
+        }
+        return '';
+    }
+
+    /**
      * Get Fast Match Data for real-time Live Line & Match Center.
      * Enforces a 10-second self-healing freshness guard for live matches.
      */
@@ -1219,22 +1691,33 @@ class CricketLiveApiService
         if (is_array($cached) && !empty($cached)) {
             $cachedBucket = self::classifyMatchBucket($cached);
             $isFreshLive = ($cachedBucket === 'live') && !$this->isPayloadStale($cached, 10);
+            $isFreshUpcoming = ($cachedBucket === 'upcoming') && !$this->isPayloadStale($cached, 20);
 
-            if ($cachedBucket !== 'live' || $isFreshLive) {
+            if ($cachedBucket === 'finished' || $isFreshLive || $isFreshUpcoming) {
                 if ($cachedBucket === 'live') {
                     Cache::put("watching:match:{$matchId}", now()->timestamp, 45);
                 }
-                if ($includeCommentary && empty($cached['commentary'])) {
+                $commFetched = false;
+                if ($includeCommentary && empty($cached['commentary']) && !$this->isHardStopActive()) {
                     $comm = $this->getCommentary($matchId);
-                    $cached['commentary'] = $comm['commentary'] ?? [];
+                    if (!empty($comm)) {
+                        $cached = $this->applyCommentaryToPayload($cached, $comm);
+                        $commFetched = true;
+                    }
                 }
                 $needsRecentBalls = $cachedBucket === 'live'
                     && (empty($cached['recent_balls']) || !is_array($cached['recent_balls']) || !isset($cached['recent_balls'][0]['event_type']));
                 if ($needsRecentBalls && empty($cached['commentary']) && !$this->isHardStopActive()) {
                     $comm = $this->getCommentary($matchId);
-                    $cached['commentary'] = $comm['commentary'] ?? [];
+                    if (!empty($comm)) {
+                        $cached = $this->applyCommentaryToPayload($cached, $comm);
+                        $commFetched = true;
+                    }
                 }
-                if (empty($cached['batters']) || empty($cached['bowler']) || $needsRecentBalls) {
+                if ($commFetched) {
+                    Cache::put("cricket:live_match_payload:{$matchId}", $cached, 10);
+                    $this->writeMatchToRedis($matchId, $cached);
+                } elseif (empty($cached['batters']) || empty($cached['bowler']) || $needsRecentBalls) {
                     $cached = $this->enrichFastMatchPayload($cached);
                 }
                 if ($cachedBucket === 'upcoming' || empty($cached['toss']) || self::isUndecidedToss($cached['toss'] ?? '')) {
@@ -1314,16 +1797,30 @@ class CricketLiveApiService
         $liveCacheKey = "cricket:live_match_payload:{$matchId}";
         $liveCached = Cache::get($liveCacheKey);
         if (is_array($liveCached) && !empty($liveCached) && !$this->isPayloadStale($liveCached, 10)) {
-            if ($includeCommentary && empty($liveCached['commentary'])) {
+            $commFetched = false;
+            if ($includeCommentary && empty($liveCached['commentary']) && !$this->isHardStopActive()) {
                 $comm = $this->getCommentary($matchId);
-                $liveCached['commentary'] = $comm['commentary'] ?? [];
+                if (!empty($comm)) {
+                    $liveCached = $this->applyCommentaryToPayload($liveCached, $comm);
+                    $commFetched = true;
+                }
             }
-            if (empty($liveCached['recent_balls']) || !is_array($liveCached['recent_balls']) || !isset($liveCached['recent_balls'][0]['event_type'])) {
+            $needsRecentBalls = empty($liveCached['recent_balls']) || !is_array($liveCached['recent_balls']) || !isset($liveCached['recent_balls'][0]['event_type']);
+            if ($needsRecentBalls) {
                 if (empty($liveCached['commentary']) && !$this->isHardStopActive()) {
                     $comm = $this->getCommentary($matchId);
-                    $liveCached['commentary'] = $comm['commentary'] ?? [];
+                    if (!empty($comm)) {
+                        $liveCached = $this->applyCommentaryToPayload($liveCached, $comm);
+                        $commFetched = true;
+                    }
                 }
-                $liveCached = $this->enrichFastMatchPayload($liveCached);
+                if (!$commFetched) {
+                    $liveCached = $this->enrichFastMatchPayload($liveCached);
+                }
+            }
+            if ($commFetched) {
+                Cache::put($liveCacheKey, $liveCached, 10);
+                $this->writeMatchToRedis($matchId, $liveCached);
             }
             return $liveCached;
         }
@@ -1450,61 +1947,133 @@ class CricketLiveApiService
             }
         }
 
-        // 3. Extract bowlers: Current bowler (last) and Previous bowler (second-to-last)
+        // 3. Extract bowlers: preserve fresh live bowler (e.g. from miniscore), and supplement previous bowler from scorecard
         $liveBowlers = [];
-        if ($activeInning) {
-            $allBowlers = $activeInning['bowlers'] ?? $activeInning['bowler'] ?? [];
-            if (!empty($allBowlers)) {
-                $lastTwo = array_reverse(array_slice($allBowlers, -2));
-                foreach ($lastTwo as $idx => $bo) {
+        $existingBowlers = $payload['bowler'] ?? $payload['live_bowlers'] ?? $payload['live_bowler'] ?? [];
+        if (is_array($existingBowlers)) {
+            if (isset($existingBowlers['name'])) {
+                $existingBowlers = [$existingBowlers];
+            }
+            foreach ($existingBowlers as $eb) {
+                if (is_array($eb) && !empty($eb['name']) && $eb['name'] !== '-') {
+                    $ov = \App\Helpers\CricketMatchFormatter::normalizeOvers($eb['overs'] ?? $eb['over'] ?? '0.0');
                     $liveBowlers[] = [
-                        'name' => trim($bo['name'] ?? $bo['player_name'] ?? 'Bowler'),
-                        'overs' => \App\Helpers\CricketMatchFormatter::normalizeOvers($bo['overs'] ?? $bo['over'] ?? '0.0'),
-                        'maidens' => (int) ($bo['maidens'] ?? $bo['maiden'] ?? 0),
-                        'runs' => (int) ($bo['runs'] ?? $bo['run'] ?? 0),
-                        'wickets' => (int) ($bo['wickets'] ?? $bo['wicket'] ?? 0),
-                        'economy' => (string) ($bo['economy'] ?? $bo['econ'] ?? '0.00'),
-                        'is_current' => $idx === 0,
+                        'name' => trim((string) $eb['name']),
+                        'overs' => $ov,
+                        'over' => $ov,
+                        'maidens' => (int) ($eb['maidens'] ?? $eb['maiden'] ?? 0),
+                        'maiden' => (int) ($eb['maidens'] ?? $eb['maiden'] ?? 0),
+                        'runs' => (int) ($eb['runs'] ?? $eb['run'] ?? 0),
+                        'run' => (int) ($eb['runs'] ?? $eb['run'] ?? 0),
+                        'wickets' => (int) ($eb['wickets'] ?? $eb['wicket'] ?? 0),
+                        'wicket' => (int) ($eb['wickets'] ?? $eb['wicket'] ?? 0),
+                        'economy' => (string) ($eb['economy'] ?? $eb['econ'] ?? '0.00'),
+                        'is_current' => count($liveBowlers) === 0,
                     ];
                 }
             }
         }
+        if ($activeInning && count($liveBowlers) < 2) {
+            $allBowlers = $activeInning['bowlers'] ?? $activeInning['bolwer'] ?? $activeInning['bowler'] ?? [];
+            if (!empty($allBowlers) && is_array($allBowlers)) {
+                $lastTwo = array_reverse(array_slice($allBowlers, -2));
+                foreach ($lastTwo as $bo) {
+                    if (!is_array($bo) || empty($bo['name'])) {
+                        continue;
+                    }
+                    $bName = trim((string) $bo['name']);
+                    $alreadyExists = false;
+                    foreach ($liveBowlers as $lb) {
+                        if (strcasecmp($lb['name'], $bName) === 0) {
+                            $alreadyExists = true;
+                            break;
+                        }
+                    }
+                    if ($alreadyExists) {
+                        continue;
+                    }
+                    $ov = \App\Helpers\CricketMatchFormatter::normalizeOvers($bo['overs'] ?? $bo['over'] ?? '0.0');
+                    $liveBowlers[] = [
+                        'name' => $bName,
+                        'overs' => $ov,
+                        'over' => $ov,
+                        'maidens' => (int) ($bo['maidens'] ?? $bo['maiden'] ?? 0),
+                        'maiden' => (int) ($bo['maidens'] ?? $bo['maiden'] ?? 0),
+                        'runs' => (int) ($bo['runs'] ?? $bo['run'] ?? 0),
+                        'run' => (int) ($bo['runs'] ?? $bo['run'] ?? 0),
+                        'wickets' => (int) ($bo['wickets'] ?? $bo['wicket'] ?? 0),
+                        'wicket' => (int) ($bo['wickets'] ?? $bo['wicket'] ?? 0),
+                        'economy' => (string) ($bo['economy'] ?? $bo['econ'] ?? '0.00'),
+                        'is_current' => count($liveBowlers) === 0,
+                    ];
+                    if (count($liveBowlers) >= 2) {
+                        break;
+                    }
+                }
+            }
+        }
 
-        // 4. Calculate target, run chase metrics for 2nd innings
+        // 4. Calculate target, CRR, projected scores, and run chase metrics for 2nd innings
         $target = $payload['target'] ?? null;
         $runsNeeded = null;
         $ballsRem = null;
         $rrr = null;
+        $crr = null;
+        $projCurr = null;
+        $proj8 = null;
+        $proj10 = null;
 
         $is2ndInnings = false;
         if (count($scorecardInnings) >= 2) {
             $is2ndInnings = true;
         } elseif (!empty($payload['team_a_scores']) && !empty($payload['team_b_scores'])) {
             $is2ndInnings = true;
-        } elseif (preg_match('/need\s+(\d+)\s+runs/i', (string)($payload['status_note'] ?? $payload['status'] ?? ''))) {
+        } elseif (preg_match('/need\s+(\d+)\s+runs/i', (string) ($payload['status_note'] ?? $payload['status'] ?? ''))) {
             $is2ndInnings = true;
+        }
+
+        $formatStr = strtoupper(trim((string) ($payload['match_type'] ?? $payload['format'] ?? '')));
+        $formatOvers = str_contains($formatStr, 'T20') ? 20 : (str_contains($formatStr, 'T10') ? 10 : (str_contains($formatStr, '100') || str_contains($formatStr, 'HUNDRED') ? 16 : 50));
+        $totalMaxBalls = $formatOvers * 6;
+
+        $activeScoreStr = $is2ndInnings
+            ? $this->pickFresherScoreString((string) ($payload['team_b_scores'] ?? $payload['score_b'] ?? ''), (string) ($scorecardInnings[1]['score'] ?? ''))
+            : $this->pickFresherScoreString((string) ($payload['team_a_scores'] ?? $payload['score_a'] ?? $payload['score'] ?? ''), (string) ($scorecardInnings[0]['score'] ?? ''));
+
+        $activeRuns = 0;
+        $activeBalls = 0;
+        if (preg_match('/(\d+)(?:\/(\d+))?\s*(?:\((\d+(?:\.\d+)?)(?:\s*ov)?\))?/i', $activeScoreStr, $mAct)) {
+            $activeRuns = (int) $mAct[1];
+            if (!empty($mAct[3])) {
+                $ovParts = explode('.', $mAct[3]);
+                $activeBalls = ((int) ($ovParts[0] ?? 0) * 6) + (int) ($ovParts[1] ?? 0);
+            }
+        }
+        if ($activeBalls > 0) {
+            $crrFloat = ($activeRuns / $activeBalls) * 6;
+            $crr = number_format($crrFloat, 2);
+            if (!$is2ndInnings) {
+                $rem = max(0, $totalMaxBalls - $activeBalls);
+                $projCurr = (int) round($activeRuns + ($crrFloat * ($rem / 6)));
+                $proj8 = (int) round($activeRuns + (8 * ($rem / 6)));
+                $proj10 = (int) round($activeRuns + (10 * ($rem / 6)));
+            }
         }
 
         if ($is2ndInnings) {
             if (!$target) {
-                // Parse 1st inning score
-                $inn1Score = $scorecardInnings[0]['score'] ?? $payload['team_a_scores'] ?? $payload['score_a'] ?? '';
-                if (preg_match('/^(\d+)/', (string)$inn1Score, $mInn1)) {
-                    $target = ((int)$mInn1[1]) + 1;
+                $inn1Score = $this->pickFresherScoreString((string) ($payload['team_a_scores'] ?? $payload['score_a'] ?? ''), (string) ($scorecardInnings[0]['score'] ?? ''));
+                if (preg_match('/^(\d+)/', $inn1Score, $mInn1)) {
+                    $target = ((int) $mInn1[1]) + 1;
                 }
             }
 
-            // Current score
-            $inn2Score = $scorecardInnings[1]['score'] ?? $payload['team_b_scores'] ?? $payload['score_b'] ?? '';
-            $currRuns = 0;
-            if (preg_match('/^(\d+)/', (string)$inn2Score, $mInn2)) {
-                $currRuns = (int)$mInn2[1];
-            }
+            $currRuns = $activeRuns;
 
             // Status note extraction e.g. "Zimbabwe Women need 81 runs in 36 balls"
-            $statusText = (string)($payload['status_note'] ?? $payload['status'] ?? '');
+            $statusText = (string) ($payload['status_note'] ?? $payload['status'] ?? '');
             if (preg_match('/need\s+(\d+)\s+runs/i', $statusText, $mNeed)) {
-                $runsNeeded = (int)$mNeed[1];
+                $runsNeeded = (int) $mNeed[1];
                 if (!$target && $currRuns > 0) {
                     $target = $currRuns + $runsNeeded;
                 }
@@ -1513,10 +2082,12 @@ class CricketLiveApiService
             }
 
             if (preg_match('/in\s+(\d+)\s+balls/i', $statusText, $mBalls)) {
-                $ballsRem = (int)$mBalls[1];
+                $ballsRem = (int) $mBalls[1];
             } elseif (preg_match('/in\s+([\d\.]+)\s+ov/i', $statusText, $mOv)) {
                 $ovParts = explode('.', $mOv[1]);
-                $ballsRem = (((int)($ovParts[0] ?? 0)) * 6) + ((int)($ovParts[1] ?? 0));
+                $ballsRem = (((int) ($ovParts[0] ?? 0)) * 6) + ((int) ($ovParts[1] ?? 0));
+            } elseif ($activeBalls > 0 && !str_contains($formatStr, 'TEST')) {
+                $ballsRem = max(0, $totalMaxBalls - $activeBalls);
             }
 
             if ($runsNeeded !== null && $ballsRem !== null && $ballsRem > 0) {
@@ -1542,7 +2113,19 @@ class CricketLiveApiService
         if ($rrr !== null) {
             $payload['rrr'] = $rrr;
         }
-        $payload['current_inning'] = count($scorecardInnings) ?: 1;
+        if ($crr !== null) {
+            $payload['crr'] = $crr;
+        }
+        if ($projCurr !== null) {
+            $payload['proj_curr'] = $projCurr;
+        }
+        if ($proj8 !== null) {
+            $payload['proj_8'] = $proj8;
+        }
+        if ($proj10 !== null) {
+            $payload['proj_10'] = $proj10;
+        }
+        $payload['current_inning'] = max(count($scorecardInnings), $is2ndInnings ? 2 : 1);
 
         if (empty($payload['recent_balls']) || !is_array($payload['recent_balls']) || !isset($payload['recent_balls'][0]['event_type'])) {
             $commSource = is_array($payload['commentary'] ?? null) && !empty($payload['commentary'])
@@ -2100,7 +2683,7 @@ class CricketLiveApiService
             'finished' => $sanitized['finished'],
         ];
 
-        $ttl = !empty($sanitized['live']) ? 10 : 180;
+        $ttl = !empty($sanitized['live']) ? 10 : 30;
         Cache::put($cacheKey, $data, $ttl);
 
         $allowedUpcoming = $this->filterAllowedMatches($data['upcoming']);

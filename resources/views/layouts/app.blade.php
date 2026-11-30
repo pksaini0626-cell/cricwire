@@ -154,7 +154,7 @@
         <!-- Global SPA Navigation & Request Loader -->
         <x-cricket-loader />
 
-        <div class="min-h-screen bg-slate-950 text-slate-100 font-sans antialiased selection:bg-amber-500 selection:text-black flex flex-col">
+        <div class="min-h-screen bg-slate-950 text-slate-100 font-sans antialiased selection:bg-amber-500 selection:text-black flex flex-col pb-24 md:pb-0">
             {{ $slot ?? '' }}
             @yield('content')
         </div>

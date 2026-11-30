@@ -280,7 +280,7 @@
 
         /* Top Match Center Ticker Bar */
         .cricket-ticker-strip {
-            background-color: var(--cp-surface);
+            background-color: #020617;
             border-bottom: 1px solid var(--cp-line);
         }
 
@@ -381,7 +381,7 @@
         }
 
         @media (max-width: 960px) {
-            .cricket-shell { padding: 16px 16px 90px; }
+            .cricket-shell { padding: 16px 16px 120px; }
             .cricket-grid {
                 display: flex;
                 flex-direction: column;
@@ -401,7 +401,7 @@
         }
 
         @media (max-width: 640px) {
-            .cricket-shell { padding: 12px 10px 92px; }
+            .cricket-shell { padding: 12px 12px 128px; }
             .cricket-card-body { padding: 12px; }
         }
 
@@ -489,26 +489,31 @@
 
     <!-- Sub-Header Quick Action Strip (Series Pulse + Live Refresh) -->
     <section class="cricket-ticker-strip">
-        <div class="max-w-[1480px] mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-4 text-xs">
-            <!-- Left: Featured Quick Series Badges -->
-            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 min-w-0">
+        <div class="max-w-[1480px] mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 text-xs">
+            <!-- Left: Pinned Label + Scrollable Series Pills with Right-Edge Gradient Fade -->
+            <div class="flex items-center gap-2 flex-1 min-w-0">
                 <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider shrink-0 flex items-center gap-1">
                     <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Top Hubs:
                 </span>
-                <a href="{{ url('/cricket-schedule/upcoming/international') }}" wire:navigate class="px-2.5 py-1 rounded-full bg-[#111B2B] hover:bg-[#172337] border border-[#253248] text-[#94A3B8] hover:text-amber-400 transition whitespace-nowrap text-[11px] font-medium shrink-0 flex items-center gap-1.5">
-                    <span>🏆</span> Champions Trophy
-                </a>
-                <a href="{{ url('/cricket-schedule/upcoming/t20-leagues') }}" wire:navigate class="px-2.5 py-1 rounded-full bg-[#111B2B] hover:bg-[#172337] border border-[#253248] text-[#94A3B8] hover:text-amber-400 transition whitespace-nowrap text-[11px] font-medium shrink-0 flex items-center gap-1.5">
-                    <span>⚡</span> IPL 2026
-                </a>
-                <a href="{{ route('series.index') }}" wire:navigate class="px-2.5 py-1 rounded-full bg-[#111B2B] hover:bg-[#172337] border border-[#253248] text-[#94A3B8] hover:text-amber-400 transition whitespace-nowrap text-[11px] font-medium shrink-0 flex items-center gap-1.5">
-                    <span>🌍</span> All Series →
-                </a>
+                <div class="relative flex-1 min-w-0">
+                    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pr-8 py-0.5">
+                        <a href="{{ url('/cricket-schedule/upcoming/international') }}" wire:navigate class="px-2.5 py-1 rounded-full bg-[#111B2B] hover:bg-[#172337] border border-[#253248] text-[#94A3B8] hover:text-amber-400 transition whitespace-nowrap text-[11px] font-medium shrink-0 flex items-center gap-1.5">
+                            <span>🏆</span> Champions Trophy
+                        </a>
+                        <a href="{{ url('/cricket-schedule/upcoming/t20-leagues') }}" wire:navigate class="px-2.5 py-1 rounded-full bg-[#111B2B] hover:bg-[#172337] border border-[#253248] text-[#94A3B8] hover:text-amber-400 transition whitespace-nowrap text-[11px] font-medium shrink-0 flex items-center gap-1.5">
+                            <span>⚡</span> IPL 2026
+                        </a>
+                        <a href="{{ route('series.index') }}" wire:navigate class="px-2.5 py-1 rounded-full bg-[#111B2B] hover:bg-[#172337] border border-[#253248] text-[#94A3B8] hover:text-amber-400 transition whitespace-nowrap text-[11px] font-medium shrink-0 flex items-center gap-1.5">
+                            <span>🌍</span> All Series →
+                        </a>
+                    </div>
+                    <div class="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-[#020617] to-transparent" aria-hidden="true"></div>
+                </div>
             </div>
 
-            <!-- Right: Live Match Activity Counter & Refresh Action -->
-            <div class="flex items-center gap-2.5 shrink-0">
-                <div class="hidden sm:flex items-center gap-1.5 text-[11px] text-[#94A3B8]">
+            <!-- Right: Desktop Live Match Activity Counter & Refresh Action -->
+            <div class="hidden md:flex items-center gap-2.5 shrink-0">
+                <div class="flex items-center gap-1.5 text-[11px] text-[#94A3B8]">
                     <span class="w-2 h-2 rounded-full {{ $liveCount > 0 ? 'bg-[#EF233C] animate-pulse' : 'bg-[#64748B]' }}"></span>
                     <span class="font-medium">
                         <strong class="text-[#F8FAFC]">{{ $liveCount }}</strong> Live, 
@@ -525,14 +530,14 @@
                     <svg class="w-3.5 h-3.5 text-amber-400" :class="{ 'animate-spin': isRefreshing }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                     </svg>
-                    <span class="hidden md:inline" x-text="isRefreshing ? 'Updating...' : 'Sync'">Sync</span>
+                    <span x-text="isRefreshing ? 'Updating...' : 'Sync'">Sync</span>
                 </button>
             </div>
         </div>
     </section>
 
     <!-- Main Application Shell -->
-    <div class="cricket-shell">
+    <div class="cricket-shell pb-28 md:pb-16">
 
         <!-- Top Optional Highlights / Pinned Banner (only takes space when banner exists) -->
         <x-pinned-banner />
@@ -819,57 +824,56 @@
                                     class="w-[74px] shrink-0 flex flex-col items-center cursor-pointer group focus:outline-none"
                                     :aria-label="'Open result story for ' + story.team_a_short + ' vs ' + story.team_b_short"
                                 >
-                                    <!-- Outer Gradient Ring (Unseen vs Seen) -->
-                                    <div
-                                        class="w-16 h-16 rounded-full p-[2.5px] transition-transform duration-200 group-hover:scale-105"
-                                        :class="seenIds.includes(story.match_id)
-                                            ? 'bg-slate-700/80'
-                                            : 'bg-gradient-to-tr from-amber-500 via-rose-500 to-emerald-400 shadow-md shadow-amber-500/20'"
-                                    >
-                                        <!-- Inner Dark Avatar Circle -->
-                                        <div class="w-full h-full rounded-full bg-slate-950 border-2 border-slate-950 flex flex-col items-center justify-center relative overflow-hidden">
-                                            <div class="flex items-center justify-center -mt-1">
-                                                <!-- Team A Mini Flag / Monogram -->
-                                                <div class="w-7 h-7 rounded-full border border-slate-700/90 bg-slate-900 overflow-hidden flex items-center justify-center shrink-0 shadow-sm">
-                                                    <template x-if="story.team_a_flag && !failedFlags['b_a_' + story.match_id]">
-                                                        <img
-                                                            :src="story.team_a_flag"
-                                                            :alt="story.team_a_short"
-                                                            loading="lazy"
-                                                            x-on:error="failedFlags['b_a_' + story.match_id] = true"
-                                                            class="w-full h-full object-cover"
-                                                        />
-                                                    </template>
-                                                    <template x-if="!story.team_a_flag || failedFlags['b_a_' + story.match_id]">
-                                                        <span class="text-[8.5px] font-black text-amber-300 leading-none" x-text="(story.team_a_short || 'TMA').slice(0, 3)"></span>
-                                                    </template>
-                                                </div>
+                                     <!-- Outer Gradient Ring (Unseen vs Seen) -->
+                                     <div
+                                         class="w-14 h-14 rounded-full p-[2px] transition-transform duration-200 group-hover:scale-105"
+                                         :class="seenIds.includes(story.match_id)
+                                             ? 'bg-slate-700/80'
+                                             : 'bg-gradient-to-tr from-amber-500 to-rose-500 shadow-md shadow-amber-500/20'"
+                                     >
+                                         <!-- Inner Dark Avatar Circle -->
+                                         <div class="w-full h-full rounded-full bg-slate-950 border-2 border-slate-950 flex items-center justify-center relative overflow-hidden">
+                                             <div class="flex items-center justify-center">
+                                                 <!-- Team A Mini Flag / Monogram -->
+                                                 <div class="w-6 h-6 rounded-full border border-slate-700/90 bg-slate-900 overflow-hidden flex items-center justify-center shrink-0 shadow-sm">
+                                                     <template x-if="story.team_a_flag && !failedFlags['b_a_' + story.match_id]">
+                                                         <img
+                                                             :src="story.team_a_flag"
+                                                             :alt="story.team_a_short"
+                                                             loading="lazy"
+                                                             x-on:error="failedFlags['b_a_' + story.match_id] = true"
+                                                             class="w-full h-full object-cover"
+                                                         />
+                                                     </template>
+                                                     <template x-if="!story.team_a_flag || failedFlags['b_a_' + story.match_id]">
+                                                         <span class="text-[8px] font-black text-amber-300 leading-none" x-text="(story.team_a_short || 'TMA').slice(0, 3)"></span>
+                                                     </template>
+                                                 </div>
 
-                                                <!-- Team B Mini Flag / Monogram -->
-                                                <div class="w-7 h-7 rounded-full border border-slate-700/90 bg-slate-900 -ml-2.5 overflow-hidden flex items-center justify-center shrink-0 shadow-sm">
-                                                    <template x-if="story.team_b_flag && !failedFlags['b_b_' + story.match_id]">
-                                                        <img
-                                                            :src="story.team_b_flag"
-                                                            :alt="story.team_b_short"
-                                                            loading="lazy"
-                                                            x-on:error="failedFlags['b_b_' + story.match_id] = true"
-                                                            class="w-full h-full object-cover"
-                                                        />
-                                                    </template>
-                                                    <template x-if="!story.team_b_flag || failedFlags['b_b_' + story.match_id]">
-                                                        <span class="text-[8.5px] font-black text-emerald-300 leading-none" x-text="(story.team_b_short || 'TMB').slice(0, 3)"></span>
-                                                    </template>
-                                                </div>
-                                            </div>
-                                            <span class="absolute bottom-0.5 text-[9px] leading-none drop-shadow" aria-hidden="true">🏆</span>
-                                        </div>
-                                    </div>
+                                                 <!-- Team B Mini Flag / Monogram -->
+                                                 <div class="w-6 h-6 rounded-full border border-slate-700/90 bg-slate-900 -ml-2 overflow-hidden flex items-center justify-center shrink-0 shadow-sm">
+                                                     <template x-if="story.team_b_flag && !failedFlags['b_b_' + story.match_id]">
+                                                         <img
+                                                             :src="story.team_b_flag"
+                                                             :alt="story.team_b_short"
+                                                             loading="lazy"
+                                                             x-on:error="failedFlags['b_b_' + story.match_id] = true"
+                                                             class="w-full h-full object-cover"
+                                                         />
+                                                     </template>
+                                                     <template x-if="!story.team_b_flag || failedFlags['b_b_' + story.match_id]">
+                                                         <span class="text-[8px] font-black text-emerald-300 leading-none" x-text="(story.team_b_short || 'TMB').slice(0, 3)"></span>
+                                                     </template>
+                                                 </div>
+                                             </div>
+                                         </div>
+                                     </div>
 
-                                    <!-- Label Below Circle -->
-                                    <span
-                                        class="mt-1.5 text-[10px] font-bold text-slate-200 tracking-tight text-center truncate w-16"
-                                        x-text="story.team_a_short + ' vs ' + story.team_b_short"
-                                    ></span>
+                                     <!-- Label Below Circle -->
+                                     <span
+                                         class="mt-1.5 text-[11px] font-bold text-slate-200 tracking-tight uppercase text-center truncate w-16"
+                                         x-text="story.team_a_short + ' vs ' + story.team_b_short"
+                                     ></span>
                                 </button>
                             </template>
                         </div>

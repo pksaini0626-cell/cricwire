@@ -408,10 +408,25 @@ function createMatchDetailEngine(config) {
                                 }
                                 if (data.team_a_over || data.over_a) {
                                     updated.team_a_over = normalizeOvers(data.team_a_over || data.over_a);
+                                } else if (scoreA) {
+                                    const ovMatchA = scoreA.match(/\((\d+(?:\.\d+)?)\s*(?:ov)?\)/i);
+                                    if (ovMatchA) updated.team_a_over = normalizeOvers(ovMatchA[1]);
                                 }
                                 if (data.team_b_over || data.over_b) {
                                     updated.team_b_over = normalizeOvers(data.team_b_over || data.over_b);
+                                } else if (scoreB) {
+                                    const ovMatchB = scoreB.match(/\((\d+(?:\.\d+)?)\s*(?:ov)?\)/i);
+                                    if (ovMatchB) updated.team_b_over = normalizeOvers(ovMatchB[1]);
                                 }
+
+                                if (data.target !== undefined && data.target !== null && data.target !== '') updated.target = data.target;
+                                if (data.run_needed !== undefined && data.run_needed !== null && data.run_needed !== '') updated.run_needed = data.run_needed;
+                                if (data.balls_rem !== undefined && data.balls_rem !== null && data.balls_rem !== '') updated.balls_rem = data.balls_rem;
+                                if (data.rrr !== undefined && data.rrr !== null && data.rrr !== '') updated.rrr = data.rrr;
+                                if (data.crr !== undefined && data.crr !== null && data.crr !== '') updated.crr = data.crr;
+                                if (data.proj_curr !== undefined && data.proj_curr !== null && data.proj_curr !== '') updated.proj_curr = data.proj_curr;
+                                if (data.proj_8 !== undefined && data.proj_8 !== null && data.proj_8 !== '') updated.proj_8 = data.proj_8;
+                                if (data.proj_10 !== undefined && data.proj_10 !== null && data.proj_10 !== '') updated.proj_10 = data.proj_10;
 
                                 const statusVal = data.statusText || data.result || data.status_note || data.status || data.state || '';
                                 if (statusVal) {
@@ -477,12 +492,20 @@ function createMatchDetailEngine(config) {
                                     if (data.session_min || data.s_min || data.session_no) updated.s_min = data.session_min || data.s_min || data.session_no;
                                     if (data.session_max || data.s_max || data.session_yes) updated.s_max = data.session_max || data.s_max || data.session_yes;
 
-                                    // Last ball indicator
-                                    if (data.latest_ball) {
-                                        const lb = data.latest_ball;
+                                    // Last ball indicator (prefer normalized raw_label / wicket type over raw runs=0)
+                                    if (data.latest_ball || (recentBallsList && recentBallsList.length)) {
+                                        const lb = data.latest_ball || {};
+                                        const lastRecent = (recentBallsList && recentBallsList.length)
+                                            ? recentBallsList[recentBallsList.length - 1]
+                                            : null;
+                                        const lbType = String(lb.type || lb.event_type || '').toLowerCase();
                                         let ballLabel = '•';
-                                        if (lb.wicket && lb.wicket != '0') {
+                                        if (lb.raw_label) {
+                                            ballLabel = String(lb.raw_label);
+                                        } else if ((lb.wicket && lb.wicket != '0') || lbType.includes('wicket') || lbType.includes('out')) {
                                             ballLabel = 'W';
+                                        } else if (lastRecent && lastRecent.raw_label) {
+                                            ballLabel = String(lastRecent.raw_label);
                                         } else if (lb.runs !== undefined && lb.runs !== null) {
                                             ballLabel = String(lb.runs);
                                         } else if (lb.type) {

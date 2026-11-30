@@ -52,6 +52,18 @@ class LiveMatchController extends Controller
             }
             $seenIds[$matchId] = true;
 
+            // Merge freshest synced detail payload from Redis/cache so homepage cards match detail latency
+            $freshDetail = Cache::get("cricket:live_match_payload:{$matchId}") ?: Cache::get("cricket:redis:match:{$matchId}");
+            if (is_array($freshDetail) && !empty($freshDetail)) {
+                $match = array_merge($match, array_intersect_key($freshDetail, array_flip([
+                    'score_a', 'score_b', 'score',
+                    'team_a_scores', 'team_b_scores', 'team_a_score', 'team_b_score',
+                    'team_a_over', 'team_b_over', 'over_a', 'over_b',
+                    'status', 'statusText', 'status_note', 'need_run_ball', 'result', 'state',
+                    'server_updated_at', 'updated_at', 'timestamp',
+                ])));
+            }
+
             $bucket = MatchStateNormalizer::classify($match, $archivedIds);
 
             if ($bucket === 'finished') {
@@ -96,7 +108,7 @@ class LiveMatchController extends Controller
             || (int) ($match['target'] ?? $match['target_runs'] ?? 0) > 0;
 
         if ($needsScorecard && $hasActiveChase && !$this->apiService->isHardStopActive()) {
-            $scorecard = Cache::remember("cricket:live_scorecard:{$matchId}", 30, function () use ($matchId) {
+            $scorecard = Cache::remember("cricket:live_scorecard:{$matchId}", 10, function () use ($matchId) {
                 $lock = Cache::lock("lock:live_scorecard:{$matchId}", 5);
                 if ($lock->get()) {
                     try {

@@ -74,15 +74,22 @@ class CricketRedisWorker extends Command
                     // When idle, refresh homepage at most once every 3600 seconds (1 hour = 24 calls/day)
                     if (time() - $lastHomeSync < 3600 && Cache::has('cricket:redis:home')) {
                         $this->line('[' . now()->toDateTimeString() . '] 0 active site visitors. Homepage in 1-hour sleep mode. Sleeping 60s...');
-                        sleep(60);
+                        for ($w = 0; $w < 6; $w++) {
+                            sleep(10);
+                            if (Cache::has('active_site_visitor')) {
+                                break;
+                            }
+                        }
                         continue;
                     }
                     Cache::put('cricket:idle:last_home_sync', time(), 7200);
                 }
 
                 // Step 3 — Home Feed Sync
-                // Fetch live fresh, upcoming & recent cached in Redis for 1800s (30m)
-                $live = $cricketService->getLiveMatches(true);
+                // Throttle /cricket/matches/live list calls to once every 12s when active to avoid burning daily quota every 2s
+                $live = Cache::remember('cricket:redis:feed:live_list_12s', 12, function () use ($cricketService) {
+                    return $cricketService->getLiveMatches();
+                });
 
                 $upcoming = Cache::remember('cricket:redis:feed:upcoming', 1800, function () use ($cricketService) {
                     return $cricketService->getUpcomingMatches(true);
@@ -129,11 +136,21 @@ class CricketRedisWorker extends Command
 
                 // Step 4 — Smart Sleep Mode (0 Live Matches)
                 if (count($coveredLiveMatches) === 0) {
-                    $this->line('[' . now()->toDateTimeString() . '] No live matches active. Sleeping 10 minutes (600s)...');
-                    Log::info('CricketRedisWorker: No live matches active. Sleeping 10 minutes (600s)...');
-                    sleep(600);
+                    $sleepTarget = Cache::has('active_site_visitor') ? 45 : 180;
+                    $this->line('[' . now()->toDateTimeString() . "] No live matches active. Sleeping {$sleepTarget}s...");
+                    Log::info("CricketRedisWorker: No live matches active. Sleeping {$sleepTarget}s...");
+                    $slept = 0;
+                    while ($slept < $sleepTarget) {
+                        sleep(15);
+                        $slept += 15;
+                        if (Cache::has('active_site_visitor') && $slept >= 45) {
+                            break;
+                        }
+                    }
                     continue;
                 }
+
+                $updatedHomeLiveById = [];
 
                 // Step 5 — STRICT Watcher-Only Live Match Detail Sync (Quota Saver)
                 foreach ($coveredLiveMatches as $baseMatch) {
@@ -194,14 +211,17 @@ class CricketRedisWorker extends Command
                     // Fetch commentary (always fresh upstream HTTP call)
                     $commRes = $cricketService->getCommentary($matchId);
 
-                    // Fetch scorecard fresh when watched (every 2 cycles = ~16s) or per format cycle
+                    // Fetch scorecard fresh whenever miniscore lacks innings_scores/score OR on scorecard cycle
+                    $mini = is_array($commRes['miniscore'] ?? null) ? $commRes['miniscore'] : [];
+                    $hasMiniScore = !empty($mini['innings_scores']) || isset($mini['score']) || isset($mini['runs']) || isset($mini['bat_team_score']);
+
                     $cycleCount = ($this->matchScorecardCycles[$matchId] ?? 0) + 1;
                     $this->matchScorecardCycles[$matchId] = $cycleCount;
                     $scorecardCycleInterval = $isWatching ? 2 : ($dynamicConfig['in_break'] ? 4 : 3);
-                    $shouldFetchScorecard = ($cycleCount % $scorecardCycleInterval === 1);
+                    $shouldFetchScorecard = !$hasMiniScore || ($cycleCount % $scorecardCycleInterval === 1);
 
                     $scorecardCacheKey = "live:match:{$matchId}:scorecard_16s";
-                    $scorecardTtl = 16;
+                    $scorecardTtl = $isWatching ? max(8, $pollInterval) : 16;
                     if ($shouldFetchScorecard) {
                         $scorecardRes = $cricketService->getScorecard($matchId);
                         if (!empty($scorecardRes['innings'])) {
@@ -237,8 +257,30 @@ class CricketRedisWorker extends Command
                     // Write normalized match detail to Redis (TTL 10s for live) and short-lived live payload key
                     $cricketService->writeMatchToRedis($matchId, $matchPayload);
                     Cache::put("cricket:live_match_payload:{$matchId}", $matchPayload, 10);
+                    $updatedHomeLiveById[(string) $matchId] = $matchPayload;
 
                     $this->line('[' . now()->toDateTimeString() . "] Synced match {$matchId} ({$matchPayload['team_a_short']} vs {$matchPayload['team_b_short']}) | Viewers: " . ($isWatching ? 'YES' : 'NO'));
+                }
+
+                // Propagate freshly synced scores back into cricket:redis:home so homepage & cards match detail latency
+                if (!empty($updatedHomeLiveById)) {
+                    $homePayload['live'] = array_map(function ($m) use ($updatedHomeLiveById) {
+                        $mId = (string) ($m['match_id'] ?? $m['id'] ?? '');
+                        if ($mId !== '' && isset($updatedHomeLiveById[$mId])) {
+                            $fresh = $updatedHomeLiveById[$mId];
+                            return array_merge($m, array_intersect_key($fresh, array_flip([
+                                'score_a', 'score_b', 'score',
+                                'team_a_scores', 'team_b_scores', 'team_a_score', 'team_b_score',
+                                'team_a_over', 'team_b_over', 'over_a', 'over_b',
+                                'status', 'statusText', 'status_note', 'need_run_ball', 'result',
+                                'server_updated_at', 'updated_at', 'timestamp',
+                            ])));
+                        }
+                        return $m;
+                    }, $homePayload['live']);
+                    $homePayload['updated_at'] = now()->toIso8601String();
+                    $homePayload['timestamp'] = time();
+                    $cricketService->writeHomeToRedis($homePayload);
                 }
 
                 // Sleep 2 seconds at the end of each active loop iteration
