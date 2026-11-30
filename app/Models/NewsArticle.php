@@ -26,6 +26,7 @@ class NewsArticle extends Model
         'source_url',
         'status',
         'is_guest_post',
+        'guest_post_rewarded',
         'author_name',
         'author_bio',
         'author_social_url',
@@ -45,6 +46,7 @@ class NewsArticle extends Model
             'is_published' => 'boolean',
             'is_featured' => 'boolean',
             'is_guest_post' => 'boolean',
+            'guest_post_rewarded' => 'boolean',
             'published_at' => 'datetime',
         ];
     }
@@ -60,6 +62,45 @@ class NewsArticle extends Model
                 $article->content = self::sanitizeGuestHtml($article->content);
             }
         });
+
+        static::saved(function (NewsArticle $article) {
+            $article->awardGuestPostIfEligible();
+        });
+    }
+
+    /**
+     * Credit +1,000 CricGems once when a guest article is published.
+     */
+    public function awardGuestPostIfEligible(): bool
+    {
+        if (!$this->is_guest_post || $this->status !== 'published' || $this->guest_post_rewarded || !$this->user_id) {
+            return false;
+        }
+
+        $claimed = self::where('id', $this->id)
+            ->where('guest_post_rewarded', false)
+            ->update(['guest_post_rewarded' => true]);
+
+        if ($claimed !== 1) {
+            return false;
+        }
+
+        $this->guest_post_rewarded = true;
+        $contributor = $this->user()->first();
+        if (!$contributor) {
+            return false;
+        }
+
+        return app(\App\Services\CricGemRewardService::class)->creditGems(
+            $contributor,
+            1000,
+            'guest_post_published',
+            'Published Guest Article: ' . \Illuminate\Support\Str::limit($this->title, 60),
+            [
+                'reference_type' => self::class,
+                'reference_id' => $this->id,
+            ]
+        );
     }
 
     public function author()
@@ -210,6 +251,11 @@ class NewsArticle extends Model
     public function match()
     {
         return $this->belongsTo(CricketMatch::class, 'match_id');
+    }
+
+    public function comments()
+    {
+        return $this->hasMany(ArticleComment::class, 'news_article_id');
     }
 
     /**

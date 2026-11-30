@@ -369,6 +369,8 @@ class NewsArticleResource extends Resource
                     ->modalDescription('External links will remain protected with rel="nofollow noopener noreferrer" and this article will be published live.')
                     ->visible(fn (NewsArticle $record): bool => $record->status === 'pending_review')
                     ->action(function (NewsArticle $record): void {
+                        $wasRewarded = (bool) $record->guest_post_rewarded;
+
                         $record->update([
                             'status' => 'published',
                             'is_published' => true,
@@ -376,8 +378,13 @@ class NewsArticleResource extends Resource
                             'rejection_reason' => null,
                         ]);
 
+                        $record->refresh();
+                        $rewardCreditedNow = !$wasRewarded && $record->is_guest_post && (bool) $record->guest_post_rewarded && (bool) $record->user_id;
+
                         Notification::make()
-                            ->title('Article Approved & Published')
+                            ->title($rewardCreditedNow
+                                ? 'Article Published & +1,000 CricGems credited to Contributor!'
+                                : 'Article Approved & Published')
                             ->body("\"{$record->title}\" is now live.")
                             ->success()
                             ->send();

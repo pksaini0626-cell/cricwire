@@ -266,6 +266,9 @@
                 <!-- Bottom Social Share Bar (Under Article Body) -->
                 <x-news-social-share-bar :article="$article" />
 
+                <!-- Social Comments & Discussion (+10 CricGems) -->
+                <livewire:components.article-comments :articleId="$article->id" />
+
                 <!-- Editorial Disclaimer Box -->
                 <div class="p-4 sm:p-5 rounded-2xl bg-slate-900/70 border border-slate-800 text-slate-300 text-xs sm:text-sm leading-relaxed space-y-2">
                     <div class="flex items-center gap-2 text-amber-400 font-bold uppercase tracking-wider text-xs">
