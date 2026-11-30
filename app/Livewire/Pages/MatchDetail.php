@@ -280,7 +280,13 @@ class MatchDetail extends Component
             if (($this->tab === 'commentary' && empty($commentaryData)) || ($needsRecentBallSource && !$apiService->isHardStopActive())) {
                 try {
                     $commRes = $apiService->getCommentary($this->matchId);
-                    $commentaryData = $commRes['commentary'] ?? $commRes;
+                    if (is_array($commRes) && !empty($commRes)) {
+                        $match = $apiService->applyCommentaryToPayload($match, $commRes);
+                        $commentaryData = $match['commentary'] ?? ($commRes['commentary'] ?? []);
+                        $liveBatters = $match['batters'] ?? $liveBatters;
+                        $liveBowlers = $match['live_bowlers'] ?? $liveBowlers;
+                        $liveBowler = $liveBowlers[0] ?? $liveBowler;
+                    }
                 } catch (\Throwable $e) {
                     $commentaryData = [];
                 }
@@ -387,16 +393,6 @@ class MatchDetail extends Component
                 } catch (\Throwable $e) {
                     $highlights = [];
                 }
-            }
-        }
-
-        // Lazy-load Commentary: ONLY when commentary tab is explicitly active and match is NOT completed
-        if ($this->tab === 'commentary' && empty($commentaryData) && !$this->isCompleted) {
-            try {
-                $commRes = $apiService->getCommentary($this->matchId);
-                $commentaryData = $commRes['commentary'] ?? [];
-            } catch (\Throwable $e) {
-                $commentaryData = [];
             }
         }
 
@@ -512,7 +508,7 @@ class MatchDetail extends Component
      */
     protected function loadMatchData(CricketLiveApiService $apiService): array
     {
-        $payload = $apiService->getFastMatchData($this->matchId);
+        $payload = $apiService->getFastMatchData($this->matchId, $this->tab === 'commentary');
 
         $format = strtoupper($payload['format'] ?? 'T20');
         $pollSeconds = match ($format) {

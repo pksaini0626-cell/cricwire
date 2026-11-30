@@ -294,9 +294,11 @@
                 }
             }
 
-            // Bowlers: Pick only active bowler (1 or at most 2 for live line tab)
-            $allBowlers = $activeInningData['bowlers'] ?? $activeInningData['bowler'] ?? $activeInningData['bolwer'] ?? [];
-            $liveBowlers = $allBowlers;
+            // Bowlers: Preserve fresh live bowlers (e.g. from miniscore) and only fall back to scorecard when empty
+            if (empty($liveBowlers) && empty($liveBowler)) {
+                $allBowlers = $activeInningData['bowlers'] ?? $activeInningData['bowler'] ?? $activeInningData['bolwer'] ?? [];
+                $liveBowlers = $allBowlers;
+            }
         }
 
         // Parse commentary list
@@ -357,6 +359,14 @@
             'recent_balls' => array_values($recentBalls ?? []),
             'recentBalls' => array_values($recentBalls ?? []),
             'last_wicket' => $lastWicket,
+            'target' => $targetVal,
+            'run_needed' => $runsNeededVal,
+            'balls_rem' => $ballsRemVal,
+            'rrr' => $rrrVal,
+            'crr' => $crrVal,
+            'proj_curr' => $projCurr,
+            'proj_8' => $proj8,
+            'proj_10' => $proj10,
         ];
     @endphp
 
@@ -573,7 +583,7 @@
                         @endphp
                         <div class="text-sm sm:text-base font-black text-white tracking-tight flex items-center gap-1 flex-wrap">
                             <span x-text="live.scoreA || live.score_a || live.team_a_scores || live.team_a_score || '{{ $scoreAFallback }}'">{{ $scoreAFallback }}</span>
-                            <span class="text-[10px] sm:text-xs font-normal text-slate-400" x-show="live.team_a_over || '{{ $teamAOver }}'" x-text="'(' + (live.team_a_over || '{{ $teamAOver }}') + ' ov)'">@if($teamAOver)({{ $teamAOver }} ov)@endif</span>
+                            <span class="text-[10px] sm:text-xs font-normal text-slate-400" x-show="(live.team_a_over || '{{ $teamAOver }}') && !String(live.scoreA || live.score_a || live.team_a_scores || live.team_a_score || '{{ $scoreAFallback }}').includes('(')" x-text="'(' + (live.team_a_over || '{{ $teamAOver }}') + ' ov)'">@if($teamAOver && !str_contains($scoreAFallback, '('))({{ $teamAOver }} ov)@endif</span>
                         </div>
                     </div>
 
@@ -595,7 +605,7 @@
                         <div class="text-sm sm:text-base font-black tracking-tight flex items-center justify-end gap-1 flex-wrap"
                              :class="(live.scoreB || live.score_b || live.team_b_scores || live.team_b_score || '{{ $scoreB }}') ? 'text-amber-400' : 'text-rose-400 text-xs sm:text-sm font-extrabold'">
                             <span x-text="live.scoreB || live.score_b || live.team_b_scores || live.team_b_score || '{{ $scoreBFallback }}'">{{ $scoreBFallback }}</span>
-                            <span class="text-[10px] sm:text-xs font-normal text-slate-400" x-show="live.team_b_over || '{{ $teamBOver }}'" x-text="'(' + (live.team_b_over || '{{ $teamBOver }}') + ' ov)'">@if($teamBOver)({{ $teamBOver }} ov)@endif</span>
+                            <span class="text-[10px] sm:text-xs font-normal text-slate-400" x-show="(live.team_b_over || '{{ $teamBOver }}') && !String(live.scoreB || live.score_b || live.team_b_scores || live.team_b_score || '{{ $scoreBFallback }}').includes('(')" x-text="'(' + (live.team_b_over || '{{ $teamBOver }}') + ' ov)'">@if($teamBOver && !str_contains($scoreBFallback, '('))({{ $teamBOver }} ov)@endif</span>
                         </div>
                     </div>
                 </div>
@@ -606,38 +616,38 @@
                 <div class="grid grid-cols-4 gap-2 text-center bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 shadow-md">
                     <div class="border-r border-slate-800/80 pr-1">
                         <span class="text-[9px] uppercase font-semibold text-slate-400 block">Run Needed</span>
-                        <span class="font-mono font-black text-amber-400 text-xs">{{ $runsNeededVal ?? '-' }}</span>
+                        <span class="font-mono font-black text-amber-400 text-xs" x-text="live.run_needed ?? '{{ $runsNeededVal ?? '-' }}'">{{ $runsNeededVal ?? '-' }}</span>
                     </div>
                     <div class="border-r border-slate-800/80 pr-1">
                         <span class="text-[9px] uppercase font-semibold text-slate-400 block">Balls Rem</span>
-                        <span class="font-mono font-black text-white text-xs">{{ $ballsRemVal ?? '-' }}</span>
+                        <span class="font-mono font-black text-white text-xs" x-text="live.balls_rem ?? '{{ $ballsRemVal ?? '-' }}'">{{ $ballsRemVal ?? '-' }}</span>
                     </div>
                     <div class="border-r border-slate-800/80 pr-1">
                         <span class="text-[9px] uppercase font-semibold text-slate-400 block">R.R.R</span>
-                        <span class="font-mono font-black text-cyan-400 text-xs">{{ $rrrVal ?? '-' }}</span>
+                        <span class="font-mono font-black text-cyan-400 text-xs" x-text="live.rrr ?? '{{ $rrrVal ?? '-' }}'">{{ $rrrVal ?? '-' }}</span>
                     </div>
                     <div>
                         <span class="text-[9px] uppercase font-semibold text-slate-400 block">Target</span>
-                        <span class="font-mono font-black text-emerald-400 text-xs">{{ $targetVal ?? '-' }}</span>
+                        <span class="font-mono font-black text-emerald-400 text-xs" x-text="live.target ?? '{{ $targetVal ?? '-' }}'">{{ $targetVal ?? '-' }}</span>
                     </div>
                 </div>
             @else
                 <div class="grid grid-cols-4 gap-2 text-center bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 shadow-md">
                     <div class="border-r border-slate-800/80 pr-1">
                         <span class="text-[9px] uppercase font-semibold text-slate-400 block">C.R.R</span>
-                        <span class="font-mono font-black text-amber-400 text-xs">{{ $crrVal ?? '0.00' }}</span>
+                        <span class="font-mono font-black text-amber-400 text-xs" x-text="live.crr ?? '{{ $crrVal ?? '0.00' }}'">{{ $crrVal ?? '0.00' }}</span>
                     </div>
                     <div class="border-r border-slate-800/80 pr-1">
                         <span class="text-[9px] uppercase font-semibold text-slate-400 block">Proj. Rate</span>
-                        <span class="font-mono font-black text-white text-xs">{{ $projCurr ?? '-' }}</span>
+                        <span class="font-mono font-black text-white text-xs" x-text="live.proj_curr ?? '{{ $projCurr ?? '-' }}'">{{ $projCurr ?? '-' }}</span>
                     </div>
                     <div class="border-r border-slate-800/80 pr-1">
                         <span class="text-[9px] uppercase font-semibold text-slate-400 block">Proj. @ 8</span>
-                        <span class="font-mono font-black text-cyan-400 text-xs">{{ $proj8 ?? '-' }}</span>
+                        <span class="font-mono font-black text-cyan-400 text-xs" x-text="live.proj_8 ?? '{{ $proj8 ?? '-' }}'">{{ $proj8 ?? '-' }}</span>
                     </div>
                     <div>
                         <span class="text-[9px] uppercase font-semibold text-slate-400 block">Proj. @ 10</span>
-                        <span class="font-mono font-black text-emerald-400 text-xs">{{ $proj10 ?? '-' }}</span>
+                        <span class="font-mono font-black text-emerald-400 text-xs" x-text="live.proj_10 ?? '{{ $proj10 ?? '-' }}'">{{ $proj10 ?? '-' }}</span>
                     </div>
                 </div>
             @endif
@@ -1193,7 +1203,7 @@
                 <button type="button" 
                         wire:key="match-subtab-{{ $tKey }}"
                         wire:click="setTab('{{ $tKey }}')"
-                        @click="activeTab = '{{ $tKey }}'" 
+                        @click="activeTab = '{{ $tKey }}'; if ('{{ $tKey }}' === 'commentary' && (!live.commentary || !live.commentary.length) && allowPolling && !isFinished && (!isLocal || hasAutoPollParam)) { fetchLiveMatch(); }" 
                         class="shrink-0 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold uppercase transition cursor-pointer"
                         :class="activeTab === '{{ $tKey }}' ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/20 font-black' : 'text-slate-400 hover:text-white hover:bg-slate-800/60 font-semibold'">
                     {{ $tLabel }}

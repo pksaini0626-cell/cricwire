@@ -132,12 +132,16 @@ class SyncStaticCricketJson extends Command
                     // Fetch commentary
                     $commentaryData = $api->getCommentary($matchId);
 
-                    // Fetch scorecard every 2nd cycle (or if not yet cached)
+                    // Fetch scorecard every 2nd cycle (or immediately if miniscore lacks scores / not yet cached)
+                    $mini = is_array($commentaryData['miniscore'] ?? null) ? $commentaryData['miniscore'] : [];
+                    $hasMiniScore = !empty($mini['innings_scores']) || isset($mini['score']) || isset($mini['runs']) || isset($mini['bat_team_score']);
                     $scorecardCycle = (int) Cache::get("scorecard_cycle:{$matchId}", 0);
                     $scorecard = null;
-                    if ($scorecardCycle % 2 === 0) {
+                    if (!$hasMiniScore || $scorecardCycle % 2 === 0) {
                         $scorecard = $api->getScorecard($matchId);
-                        Cache::put("last_scorecard:{$matchId}", $scorecard, 300);
+                        if (!empty($scorecard['innings'])) {
+                            Cache::put("last_scorecard:{$matchId}", $scorecard, 300);
+                        }
                     } else {
                         $scorecard = Cache::get("last_scorecard:{$matchId}", []);
                     }
@@ -147,52 +151,19 @@ class SyncStaticCricketJson extends Command
                     $highlights = $api->getHighlights($matchId);
 
                     // Facts
-                    $facts = $api->getMatchFacts($matchId);
+                    $facts = $api->getMatchFacts($matchId, $match);
 
-                    // Extract normalized commentary items
-                    $commList = $commentaryData['commentary'] ?? [];
-                    $latestBall = !empty($commList) ? $commList[0] : null;
-
-                    $scoreA = $match['score_a'] ?? $match['team_a_scores'] ?? '';
-                    $scoreB = $match['score_b'] ?? $match['team_b_scores'] ?? '';
-                    $scoreCombined = $match['score'] ?? $scoreA;
-
-                    // Build match payload
-                    $matchPayload = [
-                        'match_id' => $matchId,
-                        'series_name' => $match['series_name'] ?? '',
-                        'match_desc' => $match['match_desc'] ?? '',
-                        'format' => $format,
-                        'poll_interval_seconds' => $intervalSec,
-                        'poll_ms' => $intervalSec * 1000,
-                        'state' => 'Live',
-                        'score' => $scoreCombined,
-                        'team_a' => $match['team_a'] ?? '',
-                        'team_b' => $match['team_b'] ?? '',
-                        'team_a_short' => $match['team_a_short'] ?? '',
-                        'team_b_short' => $match['team_b_short'] ?? '',
-                        'team_a_img' => $match['team_a_img'] ?? '',
-                        'team_b_img' => $match['team_b_img'] ?? '',
-                        'team_a_scores' => $scoreA,
-                        'team_b_scores' => $scoreB,
-                        'score_a' => $scoreA,
-                        'score_b' => $scoreB,
-                        'team_a_score' => $scoreA,
-                        'team_b_score' => $scoreB,
-                        'team_a_over' => $match['team_a_over'] ?? '',
-                        'team_b_over' => $match['team_b_over'] ?? '',
-                        'live_inning' => $match['live_inning'] ?? '',
-                        'status' => $match['status'] ?? 'Live',
-                        'result' => $match['result'] ?? '',
-                        'latest_ball' => $latestBall,
-                        'recent_balls' => $api->extractRecentBalls($commList, [], 18),
-                        'commentary' => $commList,
-                        'scorecard' => $scorecard['innings'] ?? [],
-                        'highlights' => $highlights,
-                        'facts' => $facts,
-                        'updated_at' => now()->toIso8601String(),
-                        'timestamp' => $now,
-                    ];
+                    // Build unified match payload using miniscore + scorecard so live score matches commentary
+                    $matchPayload = $api->buildLiveMatchPayload(
+                        $matchId,
+                        $match,
+                        is_array($commentaryData) ? $commentaryData : [],
+                        is_array($scorecard) ? $scorecard : [],
+                        is_array($facts) ? $facts : []
+                    );
+                    $matchPayload['poll_interval_seconds'] = $intervalSec;
+                    $matchPayload['poll_ms'] = $intervalSec * 1000;
+                    $matchPayload['highlights'] = $highlights;
 
                     StaticJsonCacheWriter::write("match-{$matchId}.json", $matchPayload);
                     Cache::put("last_polled:{$matchId}", $now, 3600);

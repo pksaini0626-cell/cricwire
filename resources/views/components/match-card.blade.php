@@ -269,127 +269,126 @@
         tabindex="0"
         @click="window.Livewire?.navigate ? window.Livewire.navigate('{{ $detailUrl }}') : (window.location.href = '{{ $detailUrl }}')"
         @keydown.enter="window.Livewire?.navigate ? window.Livewire.navigate('{{ $detailUrl }}') : (window.location.href = '{{ $detailUrl }}')"
-        class="block cursor-pointer rounded-lg bg-[#111B2B] border {{ $isLive ? 'border-amber-500/30' : 'border-[#253248]' }} hover:border-amber-500/40 transition-all duration-150 relative overflow-hidden"
-        :class="{ 'ring-1 ring-amber-400/50 border-amber-500/40': isPinned }"
+        class="block cursor-pointer rounded-2xl bg-[#111B2B] border {{ $isLive ? 'border-amber-500/35 shadow-lg shadow-amber-500/5' : 'border-[#253248]' }} hover:border-amber-500/45 p-4 space-y-2.5 transition-all duration-150 relative overflow-hidden"
+        :class="{ 'ring-1 ring-amber-400/50 border-amber-500/45': isPinned }"
     >
-        {{-- ───── HEADER ROW: Badge · Series · Status · Actions ───── --}}
-        <div class="flex items-center justify-between gap-2 px-3 py-2 bg-[#0D1422]/60 border-b border-[#253248]/60">
-            {{-- Left: Format badge + Series name --}}
+        {{-- ───── HEADER ROW: Match Stage · Series · Status · Favorite Star ───── --}}
+        <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-800/70">
+            {{-- Left: Match stage pill + Series name --}}
             <div class="flex items-center gap-2 min-w-0 flex-1">
-                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 whitespace-nowrap shrink-0">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-slate-800/90 text-amber-400 border border-slate-700/80 whitespace-nowrap shrink-0">
                     {{ $matchs }}
                 </span>
                 <a 
                     href="{{ route('series.detail', ['seriesSlug' => $seriesSlug, 'tab' => 'matches']) }}" 
                     wire:navigate 
                     @click.stop
-                    class="text-[#94A3B8] hover:text-amber-400 transition-colors truncate text-[11px] font-medium" 
+                    class="text-[11px] font-medium text-slate-400 hover:text-amber-400 transition-colors truncate" 
                     title="{{ $series }}"
                 >
                     {{ $series }}
                 </a>
             </div>
 
-            {{-- Right: Status + Pin + Skip --}}
-            <div class="flex items-center gap-1 shrink-0">
-                <span x-show="status === 'live'" @if(!$isLive) x-cloak @endif class="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider bg-[#EF233C]/15 text-[#EF233C] px-1.5 py-px rounded border border-[#EF233C]/25 leading-relaxed">
-                    <span class="w-1.5 h-1.5 bg-[#EF233C] rounded-full animate-ping"></span>
+            {{-- Right: Compact Status Pill + Single Favorite Star --}}
+            <div class="flex items-center gap-1.5 shrink-0">
+                <span x-show="status === 'live'" @if(!$isLive) x-cloak @endif class="px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-400 text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 shrink-0">
+                    <span class="w-1.5 h-1.5 bg-rose-500 rounded-full animate-ping"></span>
                     LIVE
                 </span>
-                <span x-show="status === 'finished'" @if(!$isFinished) x-cloak @endif class="px-1.5 py-px rounded text-[9px] font-semibold bg-[#22C55E]/12 text-[#22C55E] border border-[#22C55E]/25 leading-relaxed">
+                <span x-show="status === 'finished'" @if(!$isFinished) x-cloak @endif class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
                     Finished
                 </span>
-                <span x-show="status !== 'live' && status !== 'finished'" @if($isLive || $isFinished) x-cloak @endif class="px-1.5 py-px rounded text-[9px] font-medium bg-[#172337] text-amber-300 border border-amber-500/15 leading-relaxed whitespace-nowrap">
+                <span x-show="status !== 'live' && status !== 'finished'" @if($isLive || $isFinished) x-cloak @endif class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800/90 text-amber-300 border border-slate-700/80 shrink-0 whitespace-nowrap">
                     Upcoming
                 </span>
 
                 <button 
                     type="button" 
                     @click.prevent.stop="togglePin()" 
-                    class="w-6 h-6 flex items-center justify-center rounded transition active:scale-90"
-                    :class="isPinned ? 'text-amber-400' : 'text-[#64748B] hover:text-[#F8FAFC]'"
+                    class="w-7 h-7 rounded-full bg-slate-800/60 hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-amber-400 transition shrink-0 active:scale-90"
+                    :class="{ 'text-amber-400 bg-amber-500/15 border border-amber-500/30': isPinned }"
                     :title="isPinned ? 'Unpin' : 'Pin to top'"
                     aria-label="Pin Match"
                 >
                     <template x-if="isPinned">
-                        <svg class="w-3 h-3 fill-amber-400" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
+                        <svg class="w-3.5 h-3.5 fill-amber-400" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
                     </template>
                     <template x-if="!isPinned">
-                        <svg class="w-3 h-3 stroke-current" fill="none" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/></svg>
+                        <svg class="w-3.5 h-3.5 stroke-current" fill="none" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/></svg>
                     </template>
                 </button>
-
-                <button 
-                    type="button" 
-                    @click.prevent.stop="skipMatch()" 
-                    class="w-6 h-6 flex items-center justify-center rounded text-[#64748B] hover:text-[#EF233C] transition active:scale-90"
-                    title="Hide match"
-                    aria-label="Skip Match"
-                >
-                    <svg class="w-3 h-3 stroke-current" fill="none" viewBox="0 0 24 24" stroke-width="2.5">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
             </div>
         </div>
 
-        {{-- ───── SCOREBOARD: Team A — VS — Team B ───── --}}
-        <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-3 px-3 py-2.5">
-            {{-- Team A (left-aligned) --}}
-            <div class="flex items-center gap-2 min-w-0">
-                @if(!empty($teamAImg))
-                    <img src="{{ $teamAImg }}" alt="{{ $teamAName }}" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover bg-[#0D1422] border border-[#253248] shrink-0" onerror="this.style.display='none'" />
-                @else
-                    <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#172337] border border-amber-500/20 text-[10px] font-bold text-amber-400 flex items-center justify-center shrink-0">
-                        {{ substr($teamAShort, 0, 3) }}
+        {{-- ───── 2-ROW BROADCAST SCOREBOARD (Hero Score + Full Team Names) ───── --}}
+        <div class="space-y-1">
+            {{-- Team A Row --}}
+            <div class="flex items-center justify-between gap-3 py-1">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                    @if(!empty($teamAImg))
+                        <img src="{{ $teamAImg }}" alt="{{ $teamAName }}" loading="lazy" class="w-7 h-7 rounded-full object-cover bg-slate-950 border border-slate-800 shrink-0" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                        <div style="display:none" class="w-7 h-7 rounded-full bg-slate-950 border border-slate-800 text-[10px] font-bold text-amber-400 items-center justify-center shrink-0">
+                            {{ substr($teamAShort, 0, 3) }}
+                        </div>
+                    @else
+                        <div class="w-7 h-7 rounded-full bg-slate-950 border border-slate-800 text-[10px] font-bold text-amber-400 flex items-center justify-center shrink-0">
+                            {{ substr($teamAShort, 0, 3) }}
+                        </div>
+                    @endif
+                    <span class="text-[13px] font-semibold text-slate-200 leading-snug line-clamp-2" title="{{ $teamAName }}">
+                        {{ $teamAName }}
+                    </span>
+                </div>
+
+                <div class="shrink-0 text-right tabular-nums">
+                    <div x-show="teamAScore" class="flex items-baseline justify-end">
+                        <span class="text-lg font-black text-white tabular-nums tracking-tight" x-text="teamAScore"></span>
+                        <span x-show="teamAOver" class="text-xs font-medium text-slate-400 ml-1" x-text="'(' + teamAOver + ' ov)'"></span>
                     </div>
-                @endif
-                <div class="min-w-0">
-                    <div class="font-semibold text-[#F8FAFC] text-[13px] sm:text-sm truncate" title="{{ $teamAName }}">{{ $teamAName }}</div>
-                    <div x-show="teamAScore" class="text-xs font-mono font-bold text-[#F8FAFC] mt-px">
-                        <span x-text="teamAScore"></span>
-                        <span x-show="teamAOver" class="text-[10px] text-[#94A3B8] font-normal ml-0.5" x-text="'(' + teamAOver + ' ov)'"></span>
-                    </div>
-                    <div x-show="!teamAScore" class="text-[10px] text-[#64748B] font-mono mt-px" x-text="status === 'finished' ? '-' : (status === 'live' && teamBScore ? 'Yet to bat' : '-')"></div>
+                    <span x-show="!teamAScore" class="text-xs font-semibold text-slate-500" x-text="status === 'finished' ? '-' : (status === 'live' && teamBScore ? 'Yet to bat' : '-')"></span>
                 </div>
             </div>
 
-            {{-- VS badge --}}
-            <div class="flex items-center justify-center">
-                <span class="text-[9px] font-semibold text-[#64748B] uppercase">vs</span>
-            </div>
-
-            {{-- Team B (right-aligned) --}}
-            <div class="flex items-center justify-end gap-2 min-w-0">
-                <div class="min-w-0 text-right">
-                    <div class="font-semibold text-[#F8FAFC] text-[13px] sm:text-sm truncate" title="{{ $teamBName }}">{{ $teamBName }}</div>
-                    <div x-show="teamBScore" class="text-xs font-mono font-bold text-[#F8FAFC] mt-px">
-                        <span x-text="teamBScore"></span>
-                        <span x-show="teamBOver" class="text-[10px] text-[#94A3B8] font-normal ml-0.5" x-text="'(' + teamBOver + ' ov)'"></span>
-                    </div>
-                    <div x-show="!teamBScore" class="text-[10px] text-[#64748B] font-mono mt-px" x-text="status === 'finished' ? '-' : (status === 'live' && teamAScore ? 'Yet to bat' : '-')"></div>
+            {{-- Team B Row --}}
+            <div class="flex items-center justify-between gap-3 py-1">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                    @if(!empty($teamBImg))
+                        <img src="{{ $teamBImg }}" alt="{{ $teamBName }}" loading="lazy" class="w-7 h-7 rounded-full object-cover bg-slate-950 border border-slate-800 shrink-0" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                        <div style="display:none" class="w-7 h-7 rounded-full bg-slate-950 border border-slate-800 text-[10px] font-bold text-amber-400 items-center justify-center shrink-0">
+                            {{ substr($teamBShort, 0, 3) }}
+                        </div>
+                    @else
+                        <div class="w-7 h-7 rounded-full bg-slate-950 border border-slate-800 text-[10px] font-bold text-amber-400 flex items-center justify-center shrink-0">
+                            {{ substr($teamBShort, 0, 3) }}
+                        </div>
+                    @endif
+                    <span class="text-[13px] font-semibold text-slate-200 leading-snug line-clamp-2" title="{{ $teamBName }}">
+                        {{ $teamBName }}
+                    </span>
                 </div>
-                @if(!empty($teamBImg))
-                    <img src="{{ $teamBImg }}" alt="{{ $teamBName }}" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover bg-[#0D1422] border border-[#253248] shrink-0" onerror="this.style.display='none'" />
-                @else
-                    <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#172337] border border-amber-500/20 text-[10px] font-bold text-amber-400 flex items-center justify-center shrink-0">
-                        {{ substr($teamBShort, 0, 3) }}
+
+                <div class="shrink-0 text-right tabular-nums">
+                    <div x-show="teamBScore" class="flex items-baseline justify-end">
+                        <span class="text-lg font-black tabular-nums tracking-tight" :class="status === 'live' ? 'text-amber-400' : 'text-white'" x-text="teamBScore"></span>
+                        <span x-show="teamBOver" class="text-xs font-medium text-slate-400 ml-1" x-text="'(' + teamBOver + ' ov)'"></span>
                     </div>
-                @endif
+                    <span x-show="!teamBScore" class="text-xs font-semibold text-slate-500" x-text="status === 'finished' ? '-' : (status === 'live' && teamAScore ? 'Yet to bat' : '-')"></span>
+                </div>
             </div>
         </div>
 
-        {{-- ───── STATUS FOOTER: Result / Requirement / Toss / Venue ───── --}}
+        {{-- ───── BOTTOM STATUS STRIP: Result / Requirement / Toss / Venue ───── --}}
         <template x-if="resultText">
-            <div class="px-3 py-1.5 bg-[#0D1422]/70 border-t border-[#253248]/50 text-[11px] text-[#22C55E] font-semibold flex items-center gap-1.5 truncate">
-                <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" /></svg>
-                <span class="truncate" x-text="resultText"></span>
+            <div class="pt-2.5 mt-2 border-t border-slate-800/70 text-xs text-emerald-400 font-semibold flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" /></svg>
+                <span class="line-clamp-2" x-text="resultText"></span>
             </div>
         </template>
         <template x-if="!resultText && needRunBall">
-            <div class="px-3 py-1.5 bg-[#0D1422]/70 border-t border-[#253248]/50 text-[11px] text-amber-400 font-semibold flex items-center gap-1.5 truncate">
+            <div class="pt-2.5 mt-2 border-t border-slate-800/70 text-xs font-semibold text-amber-300/90 flex items-center gap-1.5">
                 <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
-                <span class="truncate" x-text="needRunBall"></span>
+                <span class="line-clamp-2" x-text="needRunBall"></span>
             </div>
         </template>
         @php
@@ -400,12 +399,12 @@
         <div
             x-show="!resultText && !needRunBall && shouldShowTossStrip"
             @if(!$ssrShowTossStrip) x-cloak @endif
-            class="px-3 py-1.5 bg-[#0D1422]/70 border-t border-[#253248]/50 text-[11px] flex items-center"
+            class="pt-2.5 mt-2 border-t border-slate-800/70 text-xs flex items-center"
         >
             <span
                 x-show="tossStatus === 'pending'"
                 @if($tossStatus !== 'pending') x-cloak @endif
-                class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 truncate max-w-full"
+                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 max-w-full"
             >
                 <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
                 <span class="truncate">🪙 Toss is pending</span>
@@ -413,29 +412,29 @@
             <span
                 x-show="tossStatus === 'delayed'"
                 @if($tossStatus !== 'delayed') x-cloak @endif
-                class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-orange-500/15 text-orange-300 border border-orange-500/30 truncate max-w-full"
+                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-orange-500/15 text-orange-300 border border-orange-500/30 max-w-full"
             >
                 <span class="truncate" x-text="'🌧️ ' + tossText">🌧️ {{ $tossText }}</span>
             </span>
             <span
                 x-show="tossStatus === 'decided'"
                 @if($tossStatus !== 'decided') x-cloak @endif
-                class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/12 text-emerald-300 border border-emerald-500/30 truncate max-w-full"
+                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/12 text-emerald-300 border border-emerald-500/30 max-w-full"
             >
                 <span class="truncate" x-text="'🪙 ' + tossText">🪙 {{ $tossText }}</span>
             </span>
         </div>
         @if(!empty($toss) || !empty($match['status_note']) || !empty($venue))
             <template x-if="!resultText && !needRunBall && !shouldShowTossStrip">
-                <div class="px-3 py-1.5 bg-[#0D1422]/70 border-t border-[#253248]/50 text-[11px] truncate">
+                <div class="pt-2.5 mt-2 border-t border-slate-800/70 text-xs text-slate-400 truncate">
                     @if(!empty($toss))
-                        <span class="text-[#94A3B8]"><span class="text-[#F8FAFC] font-medium">Toss:</span> {{ $toss }}</span>
+                        <span class="text-slate-300 font-medium"><span class="text-slate-400 font-normal">Toss:</span> {{ $toss }}</span>
                     @elseif(!empty($match['status_note']) && $match['status_note'] !== $resultText)
-                        <span class="text-[#94A3B8]">{{ $match['status_note'] }}</span>
+                        <span class="text-amber-300/90 font-semibold">{{ $match['status_note'] }}</span>
                     @elseif(!empty($venue))
-                        <span class="text-[#64748B] flex items-center gap-1">
-                            <svg class="w-2.5 h-2.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /></svg>
-                            {{ $venue }}
+                        <span class="text-slate-400 flex items-center gap-1.5 truncate">
+                            <svg class="w-3 h-3 shrink-0 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /></svg>
+                            <span class="truncate">{{ $venue }}</span>
                         </span>
                     @endif
                 </div>
