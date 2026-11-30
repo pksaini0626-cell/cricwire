@@ -142,6 +142,16 @@ class User extends Authenticatable implements FilamentUser
         return $this->hasMany(UserNotification::class);
     }
 
+    public function articleComments()
+    {
+        return $this->hasMany(ArticleComment::class);
+    }
+
+    public function articleCommentLikes()
+    {
+        return $this->hasMany(ArticleCommentLike::class);
+    }
+
     /**
      * Display username for Captain vs Captain battles, falling back to display name.
      */
