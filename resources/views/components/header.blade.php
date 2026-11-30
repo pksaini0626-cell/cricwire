@@ -112,6 +112,7 @@
                             case 'battle_accepted': return '🪙';
                             case 'battle_playing_xi': return '🏏';
                             case 'battle_result': return '🏆';
+                            case 'toss_prediction_result': return '🪙';
                             case 'match': return '🏏';
                             case 'poll': return '📊';
                             case 'news': return '🚨';

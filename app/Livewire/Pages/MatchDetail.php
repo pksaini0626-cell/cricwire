@@ -357,6 +357,25 @@ class MatchDetail extends Component
         $match['toss_status'] = $tossState['toss_status'];
         $match['toss_text'] = $tossState['toss_text'];
 
+        // Auto-settle Solo Toss Predictions when toss result or abandonment is resolved
+        if ($tossState['toss_status'] === 'decided' || $this->isCompleted) {
+            try {
+                $resultLower = strtolower(trim((string) ($match['result'] ?? $match['state'] ?? '')));
+                $isAbandonedWithoutToss = $this->isCompleted
+                    && $tossState['toss_status'] !== 'decided'
+                    && (bool) preg_match('/\b(abandoned|abandon|cancelled|canceled|no result|washed out|called off)\b/i', $resultLower);
+                if ($tossState['toss_status'] === 'decided' || $isAbandonedWithoutToss) {
+                    app(\App\Services\TossPredictionService::class)->settleMatchToss(
+                        (string) $this->matchId,
+                        $tossState['toss_status'] === 'decided' ? $tossState['toss_text'] : null,
+                        $isAbandonedWithoutToss
+                    );
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("MatchDetail: TossPrediction settle failed for {$this->matchId}: " . $e->getMessage());
+            }
+        }
+
         // Lazy-load Highlights: ONLY when the highlights tab is active
         if ($this->tab === 'highlights') {
             if (empty($highlights) && !empty($match['highlights']) && is_array($match['highlights'])) {

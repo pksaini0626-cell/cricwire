@@ -142,6 +142,11 @@ class User extends Authenticatable implements FilamentUser
         return $this->hasMany(UserNotification::class);
     }
 
+    public function tossPredictions()
+    {
+        return $this->hasMany(TossPrediction::class);
+    }
+
     public function articleComments()
     {
         return $this->hasMany(ArticleComment::class);
