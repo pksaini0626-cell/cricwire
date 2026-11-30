@@ -4,14 +4,27 @@ namespace App\Livewire\Pages;
 
 use App\Models\Friendship;
 use App\Models\SquadBattle;
+use App\Models\TossPrediction;
 use App\Models\User;
 use App\Services\CricGemsService;
 use App\Services\SquadBattleService;
+use App\Services\TossPredictionService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 class GamesHub extends Component
 {
+    public string $activeGameTab = 'toss';
+
+    // Solo Toss Prediction state
+    public string $tossMatchFilter = 'today';
+    public ?string $tossMatchId = null;
+    public ?string $tossPredictedTeam = null;
+    public int $tossEntryGems = 50;
+    public ?string $tossError = null;
+    public ?string $tossSuccess = null;
+
+    // 1v1 Captain Squad Battle state
     public string $matchFilter = 'today';
     public ?int $selectedOpponentId = null;
     public ?string $selectedMatchId = null;
@@ -27,10 +40,103 @@ class GamesHub extends Component
 
     public function mount(CricGemsService $cricGemsService): void
     {
+        $requestedGame = strtolower(trim((string) request()->query('game', '')));
+        if ($requestedGame === 'battle') {
+            $this->activeGameTab = 'battle';
+        } elseif ($requestedGame === 'toss') {
+            $this->activeGameTab = 'toss';
+        }
+
         if (Auth::check()) {
             $user = Auth::user();
             $cricGemsService->syncOnAuthenticatedVisit($user);
             $this->captainUsernameInput = (string) ($user->captain_username ?? '');
+        }
+    }
+
+    public function switchGameTab(string $tab): void
+    {
+        $this->activeGameTab = $tab === 'battle' ? 'battle' : 'toss';
+        $this->tossError = null;
+        $this->challengeError = null;
+    }
+
+    public function setTossMatchFilter(string $filter): void
+    {
+        $this->tossMatchFilter = $filter === 'top10' ? 'top10' : 'today';
+        $this->tossMatchId = null;
+        $this->tossPredictedTeam = null;
+        $this->tossError = null;
+    }
+
+    public function selectTossMatch(string $matchId): void
+    {
+        $this->tossMatchId = $matchId;
+        $this->tossPredictedTeam = null;
+        $this->tossError = null;
+        $this->tossSuccess = null;
+    }
+
+    public function selectTossTeam(string $team): void
+    {
+        $this->tossPredictedTeam = trim($team);
+        $this->tossError = null;
+    }
+
+    public function selectTossEntryGems(int $gems): void
+    {
+        if (in_array($gems, TossPrediction::ALLOWED_ENTRY_TIERS, true)) {
+            $this->tossEntryGems = $gems;
+            $this->tossError = null;
+        }
+    }
+
+    public function lockTossPrediction(TossPredictionService $tossService): void
+    {
+        $this->tossError = null;
+        $this->tossSuccess = null;
+
+        $user = Auth::user();
+        if (!$user) {
+            $this->tossError = 'Please sign in with Google to lock a Toss Prediction.';
+            return;
+        }
+
+        if (!$this->tossMatchId) {
+            $this->tossError = 'Please select an upcoming match first.';
+            return;
+        }
+
+        if (!$this->tossPredictedTeam) {
+            $this->tossError = 'Please pick which team will win the toss.';
+            return;
+        }
+
+        $matches = $tossService->getOpenMatchesForToss($this->tossMatchFilter, $user->id);
+        $selectedMatch = collect($matches)->firstWhere('match_id', (string) $this->tossMatchId);
+        if (!$selectedMatch && $this->tossMatchFilter !== 'top10') {
+            $selectedMatch = collect($tossService->getOpenMatchesForToss('top10', $user->id))
+                ->firstWhere('match_id', (string) $this->tossMatchId);
+        }
+
+        if (!$selectedMatch) {
+            $this->tossError = 'This match has reached its 5-minute pre-match lock or toss has already occurred.';
+            return;
+        }
+
+        try {
+            $prediction = $tossService->submitPrediction(
+                $user,
+                $selectedMatch,
+                $this->tossPredictedTeam,
+                $this->tossEntryGems
+            );
+
+            $potentialWin = (int) $prediction->entry_gems * 2;
+            $this->tossSuccess = "Toss Prediction locked! {$prediction->predicted_team} for {$prediction->match_title} ({$prediction->entry_gems} CricGems → Win {$potentialWin} CricGems).";
+            $this->tossPredictedTeam = null;
+        } catch (\Throwable $e) {
+            $this->tossError = $e->getMessage();
         }
     }
 
@@ -188,7 +294,7 @@ class GamesHub extends Component
         }
     }
 
-    public function render(SquadBattleService $battleService)
+    public function render(SquadBattleService $battleService, TossPredictionService $tossService)
     {
         $currentUser = Auth::user()?->fresh();
 
@@ -196,8 +302,24 @@ class GamesHub extends Component
         $incomingChallenges = collect();
         $myActiveBattles = collect();
         $myPastBattles = collect();
+        $myTossPredictions = collect();
 
         if ($currentUser) {
+            // Settle any pending solo toss predictions from local/cached toss data (0 API calls)
+            $pendingTossMatchIds = TossPrediction::where('user_id', $currentUser->id)
+                ->where('status', TossPrediction::STATUS_PENDING)
+                ->distinct()
+                ->pluck('match_id');
+            foreach ($pendingTossMatchIds as $pmId) {
+                $tossService->settleMatchToss((string) $pmId);
+            }
+            $currentUser = $currentUser->fresh();
+
+            $myTossPredictions = TossPrediction::where('user_id', $currentUser->id)
+                ->latest('id')
+                ->limit(25)
+                ->get();
+
             $acceptedFriendships = Friendship::with(['sender', 'receiver'])
                 ->where('status', Friendship::STATUS_ACCEPTED)
                 ->where(function ($q) use ($currentUser) {
@@ -250,6 +372,16 @@ class GamesHub extends Component
             })->values();
         }
 
+        $tossMatches = $tossService->getOpenMatchesForToss($this->tossMatchFilter, $currentUser?->id);
+        if ($this->tossMatchId !== null && !collect($tossMatches)->contains('match_id', (string) $this->tossMatchId)) {
+            $this->tossMatchId = null;
+            $this->tossPredictedTeam = null;
+        }
+        if ($this->tossMatchId === null && !empty($tossMatches)) {
+            $firstOpen = collect($tossMatches)->first(fn ($m) => empty($m['user_prediction']));
+            $this->tossMatchId = (string) ($firstOpen['match_id'] ?? $tossMatches[0]['match_id']);
+        }
+
         $eligibleMatches = $battleService->getEligibleUpcomingMatches($this->matchFilter);
 
         $publicBattles = SquadBattle::with(['challenger', 'opponent', 'winner'])
@@ -259,13 +391,16 @@ class GamesHub extends Component
             ->get();
 
         $seoData = [
-            'title' => 'Cricket Games Hub — Captain vs Captain Squad Runs Battle | Cricwire',
-            'description' => 'Challenge friends to 5v5 or 3v3 Captain vs Captain Squad Runs Battles on T20 & ODI cricket matches. Draft live, swap benched players, and win CricGems (1 Run = 1 CricGem)!',
+            'title' => 'Cricket Games Hub — Toss Prediction & Captain Squad Battle | Cricwire',
+            'description' => 'Play Solo Toss Prediction to win 2x virtual CricGems, or challenge friends to 5v5 / 3v3 Captain vs Captain Squad Runs Battles on Cricwire!',
             'canonical' => route('games.index'),
         ];
 
         return view('livewire.pages.games-hub', [
             'user' => $currentUser,
+            'tossMatches' => $tossMatches,
+            'myTossPredictions' => $myTossPredictions,
+            'tossEntryTiers' => TossPrediction::ALLOWED_ENTRY_TIERS,
             'friends' => $friends,
             'eligibleMatches' => $eligibleMatches,
             'incomingChallenges' => $incomingChallenges,

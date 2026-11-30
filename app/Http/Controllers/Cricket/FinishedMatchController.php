@@ -579,6 +579,24 @@ class FinishedMatchController extends Controller
             $match['facts'] = $facts;
         }
 
+        try {
+            $tossForSettle = trim((string) ($match['toss'] ?? ''));
+            $isDecidedToss = CricketLiveApiService::isDecidedToss($tossForSettle);
+            $resultSig = strtolower(trim((string) ($match['result'] ?? $match['status_note'] ?? $match['state'] ?? '')));
+            $isAbandonedWithoutToss = !$isDecidedToss
+                && (bool) preg_match('/\b(abandoned|abandon|cancelled|canceled|no result|washed out|called off)\b/i', $resultSig);
+
+            if ($isDecidedToss || $isAbandonedWithoutToss) {
+                app(\App\Services\TossPredictionService::class)->settleMatchToss(
+                    $matchKey,
+                    $isDecidedToss ? $tossForSettle : null,
+                    $isAbandonedWithoutToss
+                );
+            }
+        } catch (\Throwable $e) {
+            Log::warning("FinishedMatchController: TossPrediction settle failed for {$matchKey}: " . $e->getMessage());
+        }
+
         return [
             'match' => $match,
             'changed' => $changed,
