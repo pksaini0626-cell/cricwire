@@ -88,8 +88,14 @@
                             class="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 rounded-xl px-3.5 py-3 text-xs sm:text-sm text-white font-semibold focus:outline-none"
                         >
                             @foreach($tossMatches as $m)
+                                @php
+                                    $startFormatted = !empty($m['start_time_ist'])
+                                        ? \Carbon\Carbon::parse($m['start_time_ist'], 'Asia/Kolkata')->format('M d, h:i A')
+                                        : '';
+                                    $locksLabel = $m['locks_at_label'] ?? '';
+                                @endphp
                                 <option value="{{ $m['match_id'] }}">
-                                    {{ $m['team_a'] }} vs {{ $m['team_b'] }} ({{ $m['format'] }}) — Starts {{ $m['start_time_formatted'] }} IST (Closes {{ $m['locks_at_formatted'] }})@if(!empty($m['user_prediction'])) (Already Predicted ✓)@endif
+                                    {{ $m['team_a'] }} vs {{ $m['team_b'] }} ({{ $m['format'] ?? 'Match' }}) — Starts {{ $startFormatted }} IST (Closes {{ $locksLabel }})@if(!empty($m['user_prediction'])) (Already Predicted ✓)@endif
                                 </option>
                             @endforeach
                         </select>
@@ -97,7 +103,7 @@
                         @if($selectedMatch)
                             <div
                                 x-data="{
-                                    locksAt: {{ (int) ($selectedMatch['locks_at_unix'] ?? 0) }},
+                                    locksAt: {{ (int) ($selectedMatch['locks_at_timestamp'] ?? 0) }},
                                     remaining: '',
                                     tick() {
                                         const diff = this.locksAt - Math.floor(Date.now() / 1000);
@@ -115,7 +121,7 @@
                                 class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
                             >
                                 <span class="text-slate-300">
-                                    Closes at <strong class="text-amber-300">{{ $selectedMatch['locks_at_formatted'] }} IST</strong>
+                                    Closes at <strong class="text-amber-300">{{ $selectedMatch['locks_at_label'] ?? '' }}</strong>
                                 </span>
                                 <span class="font-mono font-bold text-emerald-300">
                                     • in <span x-text="remaining"></span>
