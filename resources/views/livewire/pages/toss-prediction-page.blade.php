@@ -130,7 +130,7 @@
 
                             @if(!empty($selectedMatch['user_prediction']))
                                 <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200">
-                                    ✓ You already predicted <strong>{{ $selectedMatch['user_prediction']['predicted_team_name'] }}</strong> for {{ $selectedMatch['user_prediction']['entry_gems'] }} 💎 on this match.
+                                    ✓ You already predicted <strong>{{ $selectedMatch['user_prediction']['predicted_team'] ?? '' }}</strong> for {{ $selectedMatch['user_prediction']['entry_gems'] ?? 0 }} 💎 on this match.
                                 </div>
                             @endif
                         @endif

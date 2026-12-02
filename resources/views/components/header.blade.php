@@ -227,62 +227,218 @@
 
             <!-- Google Profile / Auth Button -->
             @auth
+                @php
+                    $walletUser = auth()->user();
+                    $walletBalance = (int) ($walletUser->cric_gems ?? 0);
+                    $walletStreak = (int) ($walletUser->login_streak ?? 0);
+                    $walletDailyReward = min(25, max(5, max(1, $walletStreak) * 5));
+                    $recentGemTxs = \App\Models\CricGemTransaction::where('user_id', $walletUser->id)
+                        ->latest()
+                        ->limit(10)
+                        ->get();
+                @endphp
                 <div 
-                    x-data="{ open: false }" 
-                    class="relative" 
-                    @click.outside="open = false" 
-                    @keydown.escape.window="open = false"
+                    x-data="{
+                        open: false,
+                        walletOpen: false,
+                        gemsBalance: {{ $walletBalance }},
+                        formatGems(val) {
+                            return Number(val || 0).toLocaleString('en-IN');
+                        }
+                    }" 
+                    @cricgems-updated.window="if ($event.detail && $event.detail.balance !== undefined) { gemsBalance = Number($event.detail.balance); } else if ($event.detail && $event.detail.cric_gems !== undefined) { gemsBalance = Number($event.detail.cric_gems); }"
+                    @keydown.escape.window="open = false; walletOpen = false"
+                    class="flex items-center gap-2 sm:gap-2.5"
                 >
-                    <button 
-                        type="button" 
-                        @click="open = !open" 
-                        class="flex items-center gap-1.5 rounded-full p-0.5 border border-transparent hover:border-amber-400/60 transition focus:outline-none glow-gold" 
-                        title="Account Menu"
-                        aria-label="Account Menu"
-                        :aria-expanded="open.toString()"
+                    <!-- Header Mini Wallet & Streak Pill -->
+                    <button
+                        type="button"
+                        @click.stop="walletOpen = !walletOpen; open = false"
+                        class="flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 rounded-full bg-slate-900/95 hover:bg-slate-800 border border-amber-500/35 shadow-md shadow-amber-500/10 transition cursor-pointer select-none focus:outline-none"
+                        title="Open CricGems Wallet"
+                        aria-label="Open CricGems Wallet"
+                        :aria-expanded="walletOpen.toString()"
                     >
-                        <x-user-avatar size="sm" />
+                        <svg class="w-3.5 h-3.5 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h13a2 2 0 012 2v2h-4a3 3 0 000 6h4v2a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 12h5" />
+                        </svg>
+                        <span class="text-xs leading-none">💎</span>
+                        <span class="text-xs font-black text-amber-300 tabular-nums" x-text="formatGems(gemsBalance)">{{ number_format($walletBalance) }}</span>
+
+                        <span class="h-3.5 w-[1px] bg-slate-700/80"></span>
+
+                        <span class="flex items-center gap-0.5 text-[11px] font-extrabold text-orange-400 tabular-nums">
+                            <span>🔥</span>
+                            <span class="sm:hidden">{{ $walletStreak }}d</span>
+                            <span class="hidden sm:inline">Day {{ $walletStreak }}</span>
+                        </span>
                     </button>
 
-                    <div 
-                        x-show="open" 
-                        x-transition:enter="transition ease-out duration-150"
-                        x-transition:enter-start="opacity-0 scale-95 translate-y-1"
-                        x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-                        x-transition:leave="transition ease-in duration-100"
-                        x-transition:leave-start="opacity-100 scale-100 translate-y-0"
-                        x-transition:leave-end="opacity-0 scale-95 translate-y-1"
-                        style="display: none;"
-                        class="absolute right-0 mt-2 w-56 rounded-2xl bg-slate-900/95 backdrop-blur-2xl border border-white/10 shadow-2xl z-50 overflow-hidden"
-                    >
-                        <div class="px-4 py-3 border-b border-white/10 bg-slate-800/40">
-                            <p class="text-xs font-extrabold text-white truncate">{{ auth()->user()->name }}</p>
-                            <p class="text-[11px] text-slate-400 truncate">{{ auth()->user()->email }}</p>
-                        </div>
+                    <!-- Avatar & Account Dropdown -->
+                    <div class="relative" @click.outside="open = false">
+                        <button 
+                            type="button" 
+                            @click="open = !open; walletOpen = false" 
+                            class="flex items-center gap-1.5 rounded-full p-0.5 border border-transparent hover:border-amber-400/60 transition focus:outline-none glow-gold" 
+                            title="Account Menu"
+                            aria-label="Account Menu"
+                            :aria-expanded="open.toString()"
+                        >
+                            <x-user-avatar size="sm" />
+                        </button>
 
-                        <div class="p-1.5 space-y-1">
-                            <a 
-                                href="{{ route('more') }}" 
-                                wire:navigate 
-                                @click="open = false"
-                                class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:text-amber-300 hover:bg-slate-800/80 transition"
-                            >
-                                <span>⚙️</span>
-                                <span>Profile &amp; Settings</span>
-                            </a>
+                        <div 
+                            x-show="open" 
+                            x-transition:enter="transition ease-out duration-150"
+                            x-transition:enter-start="opacity-0 scale-95 translate-y-1"
+                            x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                            x-transition:leave="transition ease-in duration-100"
+                            x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                            x-transition:leave-end="opacity-0 scale-95 translate-y-1"
+                            style="display: none;"
+                            class="absolute right-0 mt-2 w-56 rounded-2xl bg-slate-900/95 backdrop-blur-2xl border border-white/10 shadow-2xl z-50 overflow-hidden"
+                        >
+                            <div class="px-4 py-3 border-b border-white/10 bg-slate-800/40">
+                                <p class="text-xs font-extrabold text-white truncate">{{ $walletUser->name }}</p>
+                                <p class="text-[11px] text-slate-400 truncate">{{ $walletUser->email }}</p>
+                            </div>
 
-                            <form method="POST" action="{{ route('logout') }}">
-                                @csrf
-                                <button 
-                                    type="submit" 
-                                    class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:text-white hover:bg-slate-800/80 transition text-left"
+                            <div class="p-1.5 space-y-1">
+                                <a 
+                                    href="{{ route('more') }}" 
+                                    wire:navigate 
+                                    @click="open = false"
+                                    class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:text-amber-300 hover:bg-slate-800/80 transition"
                                 >
-                                    <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
-                                    </svg>
-                                    <span>Logout</span>
-                                </button>
-                            </form>
+                                    <span>⚙️</span>
+                                    <span>Profile &amp; Settings</span>
+                                </a>
+
+                                <form method="POST" action="{{ route('logout') }}">
+                                    @csrf
+                                    <button 
+                                        type="submit" 
+                                        class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:text-white hover:bg-slate-800/80 transition text-left"
+                                    >
+                                        <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
+                                        </svg>
+                                        <span>Logout</span>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Interactive Quick Wallet & Passbook History Modal -->
+                    <div
+                        x-show="walletOpen"
+                        x-cloak
+                        x-transition:enter="transition ease-out duration-200"
+                        x-transition:enter-start="opacity-0"
+                        x-transition:enter-end="opacity-100"
+                        x-transition:leave="transition ease-in duration-150"
+                        x-transition:leave-start="opacity-100"
+                        x-transition:leave-end="opacity-0"
+                        @click.self="walletOpen = false"
+                        class="fixed inset-0 z-50 flex items-start justify-center sm:justify-end pt-16 px-3 sm:px-6 bg-black/60 backdrop-blur-xs"
+                        style="display: none;"
+                    >
+                        <div class="w-full max-w-sm rounded-2xl bg-slate-950 border border-slate-800 shadow-2xl shadow-amber-500/15 overflow-hidden text-slate-100">
+                            <!-- A. Top Wallet Hero Banner -->
+                            <div class="bg-gradient-to-r from-slate-900 via-amber-950/25 to-slate-900 p-4 border-b border-slate-800/80 flex items-center justify-between">
+                                <div>
+                                    <p class="text-[10px] font-black uppercase tracking-widest text-amber-400/90">CRICGEMS WALLET</p>
+                                    <p class="text-2xl font-black text-white tabular-nums mt-0.5">
+                                        💎 <span x-text="formatGems(gemsBalance)">{{ number_format($walletBalance) }}</span>
+                                    </p>
+                                </div>
+                                <div class="flex flex-col items-end gap-1.5">
+                                    <button
+                                        type="button"
+                                        @click="walletOpen = false"
+                                        class="w-7 h-7 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-400 hover:text-white flex items-center justify-center text-xs transition"
+                                        aria-label="Close Wallet"
+                                    >
+                                        ✕
+                                    </button>
+                                    @if(!empty($walletUser->player_code))
+                                        <span class="text-[10px] font-mono bg-slate-900 border border-slate-700 px-2 py-0.5 rounded-md text-slate-300">
+                                            {{ $walletUser->player_code }}
+                                        </span>
+                                    @endif
+                                </div>
+                            </div>
+
+                            <!-- B. Daily Streak Strip -->
+                            <div class="px-4 py-3 bg-slate-900/60 border-b border-slate-800/80">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-extrabold text-orange-400">🔥 Daily Login Streak: Day {{ $walletStreak }}</span>
+                                    <span class="text-[11px] font-bold text-emerald-400">+{{ $walletDailyReward }} 💎/day</span>
+                                </div>
+                                <div class="grid grid-cols-5 gap-1.5 mt-2">
+                                    @foreach([1 => 5, 2 => 10, 3 => 15, 4 => 20, 5 => 25] as $day => $reward)
+                                        @php
+                                            $isCompleted = $day <= min(5, $walletStreak);
+                                        @endphp
+                                        <div class="rounded-lg border px-1.5 py-1.5 text-center {{ $isCompleted ? 'bg-amber-500/20 border-amber-400/50 text-amber-300' : 'bg-slate-950 border-slate-800 text-slate-500' }}">
+                                            <div class="text-[9px] font-bold uppercase">{{ $day === 5 ? 'D5+' : 'D' . $day }}</div>
+                                            <div class="text-[10px] font-black tabular-nums">{{ $reward }}💎</div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+
+                            <!-- C. CricGems Passbook / Transaction History -->
+                            <div>
+                                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-4 pt-3 pb-1.5">📜 Recent Gems History</p>
+                                <div class="max-h-60 overflow-y-auto divide-y divide-slate-800/60 px-4">
+                                    @forelse($recentGemTxs as $tx)
+                                        <div class="py-2.5 flex items-center justify-between gap-3">
+                                            <div class="min-w-0">
+                                                <p class="text-xs font-semibold text-slate-200 line-clamp-1">{{ $tx->description }}</p>
+                                                <p class="text-[10px] text-slate-500">{{ $tx->created_at?->timezone('Asia/Kolkata')->format('d M, h:i A') }}</p>
+                                            </div>
+                                            <div class="shrink-0 text-right">
+                                                @if($tx->amount >= 0)
+                                                    <span class="text-xs font-black text-emerald-400 tabular-nums">+{{ number_format($tx->amount) }} 💎</span>
+                                                @else
+                                                    <span class="text-xs font-black text-rose-400 tabular-nums">{{ number_format($tx->amount) }} 💎</span>
+                                                @endif
+                                                <span class="text-[9.5px] text-slate-500 block text-right tabular-nums">Bal: {{ number_format($tx->balance_after) }}</span>
+                                            </div>
+                                        </div>
+                                    @empty
+                                        <div class="py-6 text-center text-xs text-slate-400">
+                                            No CricGems transactions yet. Play games or keep your daily streak!
+                                        </div>
+                                    @endforelse
+                                </div>
+                            </div>
+
+                            <!-- D. Footer Actions & Legal Note -->
+                            <p class="px-4 pt-2 text-[10px] text-slate-500 text-center">
+                                CricGems are free virtual loyalty points with no real-world monetary value.
+                            </p>
+                            <div class="p-3 grid grid-cols-2 gap-2 border-t border-slate-800/80 mt-2 bg-slate-900/40">
+                                <a
+                                    href="{{ url('/games') }}"
+                                    wire:navigate
+                                    @click="walletOpen = false"
+                                    class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[11px] font-bold text-amber-300 transition text-center"
+                                >
+                                    <span>🎮 Play &amp; Earn Gems</span>
+                                </a>
+                                <a
+                                    href="{{ url('/more') }}"
+                                    wire:navigate
+                                    @click="walletOpen = false"
+                                    class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 transition text-center"
+                                >
+                                    <span>👤 Full Wallet &amp; Friends</span>
+                                </a>
+                            </div>
                         </div>
                     </div>
                 </div>
