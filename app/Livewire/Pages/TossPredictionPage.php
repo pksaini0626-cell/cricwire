@@ -81,9 +81,17 @@ class TossPredictionPage extends Component
             return;
         }
 
+        $matches = $tossService->getOpenMatchesForToss($this->tossMatchFilter, $user->id);
+        $matchData = collect($matches)->firstWhere('match_id', (string) $this->selectedMatchId);
+
+        if (!$matchData || !is_array($matchData)) {
+            $this->tossError = 'That match is no longer open for toss predictions.';
+            return;
+        }
+
         $result = $tossService->submitPrediction(
             $user,
-            $this->selectedMatchId,
+            $matchData,
             $this->tossPredictedTeam,
             (int) $this->selectedGems
         );
