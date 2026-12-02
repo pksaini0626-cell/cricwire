@@ -657,6 +657,38 @@ function createMatchDetailEngine(config) {
                                 } catch (err) {
                                     console.warn('SpeechSynthesis error:', err);
                                 }
+                            },
+
+                            get lastBallActivity() {
+                                const direct = this.live?.ball_event || this.live?.last_ball_event || this.live?.current_ball;
+                                if (direct && String(direct).trim() !== '' && String(direct).trim() !== '•') {
+                                    return String(direct).trim().toUpperCase();
+                                }
+                                if (Array.isArray(this.recentBalls) && this.recentBalls.length) {
+                                    const last = this.recentBalls[this.recentBalls.length - 1];
+                                    const val = (last && typeof last === 'object') ? (last.label ?? last.runs ?? last.type ?? '') : last;
+                                    if (val !== undefined && val !== null && String(val).trim() !== '') {
+                                        return String(val).trim().toUpperCase();
+                                    }
+                                }
+                                if (this.live?.recent_overs && typeof this.live.recent_overs === 'string') {
+                                    const tokens = this.live.recent_overs.replace(/\|/g, ' ').trim().split(/\s+/).filter(Boolean);
+                                    if (tokens.length) {
+                                        return tokens[tokens.length - 1].toUpperCase();
+                                    }
+                                }
+                                return direct || '';
+                            },
+
+                            isCommentaryWicket(comm) {
+                                if (!comm || typeof comm !== 'object') return false;
+                                const w = String(comm.wicket ?? '').trim().toLowerCase();
+                                if (['1', 'true', 'yes', 'w'].includes(w)) return true;
+                                const t = String(comm.type ?? '').trim().toLowerCase();
+                                if (t === 'wicket' || t === 'w') return true;
+                                const bm = String(comm.ball_metric ?? '').trim().toUpperCase();
+                                if (bm === 'W') return true;
+                                return false;
                             }
                         };
                     }

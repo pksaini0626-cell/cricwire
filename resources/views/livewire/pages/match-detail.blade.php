@@ -512,19 +512,43 @@
 
                 <!-- TV-Broadcast Center Event Pill & Status -->
                 <div class="py-1 sm:py-2 flex flex-col items-center justify-center">
-                    <div 
-                        class="w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-slate-950 border-2 transition-all duration-300 flex items-center justify-center mx-auto"
-                        :class="{
-                            'border-amber-400/80 shadow-[0_0_15px_rgba(251,191,36,0.25)]': !isFlashing,
-                            'border-blue-400 ring-4 ring-blue-500/70 shadow-[0_0_25px_rgba(59,130,246,0.8)] scale-110 animate-bounce': isFlashing && flashColor === 'blue',
-                            'border-emerald-400 ring-4 ring-emerald-500/70 shadow-[0_0_25px_rgba(16,185,129,0.8)] scale-110 animate-bounce': isFlashing && flashColor === 'emerald',
-                            'border-rose-500 ring-4 ring-rose-500/70 shadow-[0_0_25px_rgba(244,63,94,0.8)] scale-110 animate-bounce': isFlashing && flashColor === 'red',
-                            'border-amber-400 ring-4 ring-amber-500/70 shadow-[0_0_25px_rgba(251,191,36,0.8)] scale-110 animate-pulse': isFlashing && flashColor === 'amber'
-                        }"
-                    >
-                        <span class="text-base sm:text-xl font-black font-mono text-white leading-none tracking-tighter" x-text="live.ball_event || live.last_ball_event || live.current_ball || '{{ $currentBall }}'">
-                            {{ $currentBall }}
-                        </span>
+                    <div class="relative flex items-center justify-center mx-auto">
+                        <!-- Subtle Ambient Broadcast Pulse Ring -->
+                        <span
+                            class="absolute inset-0 rounded-full animate-ping opacity-20 pointer-events-none"
+                            :class="{
+                                'bg-rose-500': lastBallActivity === 'W' || (isFlashing && flashColor === 'red'),
+                                'bg-emerald-500': lastBallActivity === '6' || (isFlashing && flashColor === 'emerald'),
+                                'bg-blue-500': lastBallActivity === '4' || (isFlashing && flashColor === 'blue'),
+                                'bg-amber-400': !['W', '6', '4'].includes(lastBallActivity) && !isFlashing
+                            }"
+                        ></span>
+                        <div 
+                            class="relative w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-slate-950 border-2 transition-all duration-300 flex items-center justify-center"
+                            :class="{
+                                'border-rose-500/90 shadow-[0_0_18px_rgba(244,63,94,0.4)]': !isFlashing && lastBallActivity === 'W',
+                                'border-emerald-400/90 shadow-[0_0_18px_rgba(16,185,129,0.4)]': !isFlashing && lastBallActivity === '6',
+                                'border-blue-400/90 shadow-[0_0_18px_rgba(59,130,246,0.4)]': !isFlashing && lastBallActivity === '4',
+                                'border-amber-400/80 shadow-[0_0_15px_rgba(251,191,36,0.25)] animate-pulse': !isFlashing && !['W', '6', '4'].includes(lastBallActivity),
+                                'border-blue-400 ring-4 ring-blue-500/70 shadow-[0_0_25px_rgba(59,130,246,0.8)] scale-110 animate-bounce': isFlashing && flashColor === 'blue',
+                                'border-emerald-400 ring-4 ring-emerald-500/70 shadow-[0_0_25px_rgba(16,185,129,0.8)] scale-110 animate-bounce': isFlashing && flashColor === 'emerald',
+                                'border-rose-500 ring-4 ring-rose-500/70 shadow-[0_0_25px_rgba(244,63,94,0.8)] scale-110 animate-bounce': isFlashing && flashColor === 'red',
+                                'border-amber-400 ring-4 ring-amber-500/70 shadow-[0_0_25px_rgba(251,191,36,0.8)] scale-110 animate-pulse': isFlashing && flashColor === 'amber'
+                            }"
+                        >
+                            <span
+                                class="text-base sm:text-xl font-black font-mono leading-none tracking-tighter transition-transform duration-200"
+                                :class="{
+                                    'text-rose-400': lastBallActivity === 'W',
+                                    'text-emerald-400': lastBallActivity === '6',
+                                    'text-blue-400': lastBallActivity === '4',
+                                    'text-white': !['W', '6', '4'].includes(lastBallActivity)
+                                }"
+                                x-text="lastBallActivity || '{{ $currentBall }}'"
+                            >
+                                {{ $currentBall }}
+                            </span>
+                        </div>
                     </div>
 
                     <!-- Status text right below -->
@@ -1625,13 +1649,13 @@
                                             <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono font-bold text-[11px]"
                                                   x-text="'Over ' + ((comm.over !== undefined && comm.over !== '') ? (comm.over + (comm.ball !== undefined && comm.ball !== '' ? '.' + comm.ball : '')) : (comm.overs || '•'))">
                                             </span>
-                                            <template x-if="(comm.wicket && comm.wicket != '0') || String(comm.type || '').toLowerCase().includes('wicket')">
+                                            <template x-if="isCommentaryWicket(comm)">
                                                 <span class="text-rose-400 font-bold text-[11px]">WICKET!</span>
                                             </template>
-                                            <template x-if="!(comm.wicket && comm.wicket != '0') && String(comm.runs) === '6'">
+                                            <template x-if="!isCommentaryWicket(comm) && (String(comm.runs) === '6' || String(comm.ball_metric) === '6')">
                                                 <span class="text-emerald-400 font-bold text-[11px]">SIX!</span>
                                             </template>
-                                            <template x-if="!(comm.wicket && comm.wicket != '0') && String(comm.runs) === '4'">
+                                            <template x-if="!isCommentaryWicket(comm) && (String(comm.runs) === '4' || String(comm.ball_metric) === '4')">
                                                 <span class="text-blue-400 font-bold text-[11px]">FOUR!</span>
                                             </template>
                                         </div>
@@ -1653,11 +1677,16 @@
                                             <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono font-bold text-[11px]">
                                                 Over {{ $comm['overs'] ?? $comm['over'] ?? '•' }}
                                             </span>
-                                            @if(!empty($comm['wicket']) && $comm['wicket'] != '0')
+                                            @php
+                                                $isCommWicket = in_array(strtolower(trim((string) ($comm['wicket'] ?? ''))), ['1', 'true', 'yes', 'w'], true)
+                                                    || strtolower(trim((string) ($comm['type'] ?? ''))) === 'wicket'
+                                                    || strtoupper(trim((string) ($comm['ball_metric'] ?? ''))) === 'W';
+                                            @endphp
+                                            @if($isCommWicket)
                                                 <span class="text-rose-400 font-bold text-[11px]">WICKET!</span>
-                                            @elseif(isset($comm['runs']) && $comm['runs'] == '6')
+                                            @elseif((isset($comm['runs']) && (string) $comm['runs'] === '6') || (isset($comm['ball_metric']) && (string) $comm['ball_metric'] === '6'))
                                                 <span class="text-emerald-400 font-bold text-[11px]">SIX!</span>
-                                            @elseif(isset($comm['runs']) && $comm['runs'] == '4')
+                                            @elseif((isset($comm['runs']) && (string) $comm['runs'] === '4') || (isset($comm['ball_metric']) && (string) $comm['ball_metric'] === '4'))
                                                 <span class="text-blue-400 font-bold text-[11px]">FOUR!</span>
                                             @endif
                                         </div>
