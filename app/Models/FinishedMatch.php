@@ -27,4 +27,9 @@ class FinishedMatch extends Model
         'fetched_at' => 'datetime',
         'archived_at' => 'datetime',
     ];
+
+    public function reportArticle()
+    {
+        return $this->hasOne(NewsArticle::class, 'match_id', 'match_id');
+    }
 }
