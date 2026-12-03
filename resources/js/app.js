@@ -519,12 +519,100 @@ function createMatchDetailEngine(config) {
     };
 }
 
+function createNotificationCenter() {
+    let lastSeenId = 0;
+    try {
+        lastSeenId = parseInt(localStorage.getItem('cricwire_last_seen_notif_id') || '0', 10) || 0;
+    } catch (e) {
+        lastSeenId = 0;
+    }
+
+    return {
+        open: false,
+        loading: false,
+        notifications: [],
+        hasUnread: false,
+        lastSeenId,
+        init() {
+            this.fetchLatest();
+        },
+        async fetchLatest() {
+            try {
+                const res = await fetch('/api/notifications/latest');
+                const json = await res.json();
+                if (json.success && Array.isArray(json.data)) {
+                    this.notifications = json.data;
+                    const latestBroadcast = this.notifications.find(n => n.source !== 'user');
+                    const hasNewBroadcast = latestBroadcast ? (latestBroadcast.id > this.lastSeenId) : false;
+                    const hasUserUnread = (json.unread_user_count || 0) > 0 || this.notifications.some(n => n.is_unread);
+                    this.hasUnread = hasUserUnread || hasNewBroadcast;
+                }
+            } catch (e) {
+                console.error('Error fetching notifications:', e);
+            }
+        },
+        toggle() {
+            this.open = !this.open;
+            if (this.open) {
+                this.markAsSeen();
+                this.fetchLatest();
+            }
+        },
+        async markAsSeen() {
+            const latestBroadcast = this.notifications.find(n => n.source !== 'user');
+            if (latestBroadcast) {
+                try {
+                    localStorage.setItem('cricwire_last_seen_notif_id', latestBroadcast.id.toString());
+                } catch (e) {}
+                this.lastSeenId = latestBroadcast.id;
+            }
+            this.hasUnread = false;
+            this.notifications = this.notifications.map(n => ({ ...n, is_unread: false }));
+            try {
+                const csrf = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+                await fetch('/api/notifications/mark-read', {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }
+                });
+            } catch (e) {}
+        },
+        getIcon(type) {
+            switch (type) {
+                case 'battle_challenge': return '⚔️';
+                case 'battle_accepted': return '🪙';
+                case 'battle_playing_xi': return '🏏';
+                case 'battle_result': return '🏆';
+                case 'toss_prediction_result': return '🪙';
+                case 'match': return '🏏';
+                case 'poll': return '📊';
+                case 'news': return '🚨';
+                default: return '📢';
+            }
+        },
+        timeAgo(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            const now = new Date();
+            const seconds = Math.floor((now - date) / 1000);
+            if (seconds < 60) return 'Just now';
+            const minutes = Math.floor(seconds / 60);
+            if (minutes < 60) return minutes + 'm ago';
+            const hours = Math.floor(minutes / 60);
+            if (hours < 24) return hours + 'h ago';
+            const days = Math.floor(hours / 24);
+            return days + 'd ago';
+        }
+    };
+}
+
 // Global window fallback
 window.matchDetailEngine = createMatchDetailEngine;
+window.notificationCenter = createNotificationCenter;
 
 // Alpine.data registration
 document.addEventListener('alpine:init', () => {
     if (window.Alpine) {
         window.Alpine.data('matchDetailEngine', createMatchDetailEngine);
+        window.Alpine.data('notificationCenter', createNotificationCenter);
     }
 });
