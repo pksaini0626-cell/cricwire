@@ -67,15 +67,29 @@ class CaptainBattlePage extends Component
             return;
         }
 
-        $result = $battleService->createChallenge(
-            $user,
-            User::findOrFail($this->selectedOpponentId),
-            $this->selectedMatchId,
-            $this->selectedTeamSize
-        );
+        $eligibleMatches = $battleService->getEligibleUpcomingMatches('all');
+        $matchData = null;
+        foreach ($eligibleMatches as $m) {
+            if ((string) ($m['match_id'] ?? $m['id'] ?? '') === (string) $this->selectedMatchId) {
+                $matchData = $m;
+                break;
+            }
+        }
 
-        if (!$result['ok']) {
-            $this->challengeError = $result['error'] ?? 'Could not send challenge.';
+        if (!$matchData) {
+            $this->challengeError = 'Selected match is no longer eligible or available.';
+            return;
+        }
+
+        try {
+            $battleService->createChallenge(
+                $user,
+                User::findOrFail($this->selectedOpponentId),
+                $matchData,
+                $this->selectedTeamSize
+            );
+        } catch (\RuntimeException $e) {
+            $this->challengeError = $e->getMessage();
             return;
         }
 
