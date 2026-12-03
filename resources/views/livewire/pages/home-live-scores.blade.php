@@ -1368,10 +1368,10 @@
                                     $tStage = $match['match_desc'] ?? $match['matchs'] ?? $match['format'] ?? 'Match';
                                     $tTeamAName = $match['team_a'] ?? 'Team A';
                                     $tTeamAShort = $match['team_a_short'] ?? \App\Services\Cricket\CricketLiveApiService::generateTeamShort($tTeamAName);
-                                    $tTeamAImg = $match['team_a_img'] ?? '';
+                                    $tTeamAImg = !empty($match['team_a_img']) ? route('img.opt', ['src' => $match['team_a_img'], 'w' => 72, 'h' => 72, 'q' => 78]) : '';
                                     $tTeamBName = $match['team_b'] ?? 'Team B';
                                     $tTeamBShort = $match['team_b_short'] ?? \App\Services\Cricket\CricketLiveApiService::generateTeamShort($tTeamBName);
-                                    $tTeamBImg = $match['team_b_img'] ?? '';
+                                    $tTeamBImg = !empty($match['team_b_img']) ? route('img.opt', ['src' => $match['team_b_img'], 'w' => 72, 'h' => 72, 'q' => 78]) : '';
                                     $tIstLabel = $match['ist_time_label'] ?? (!empty($match['start_time_ist']) ? \Carbon\Carbon::parse($match['start_time_ist'], 'Asia/Kolkata')->format('h:i A') . ' IST' : 'Today IST');
                                     $tSeriesSlug = \App\Helpers\CricketSlugHelper::makeSeriesSlug($match);
                                     $tMatchSlug = \App\Helpers\CricketSlugHelper::makeMatchSlug($match, $tMatchId);
@@ -1589,7 +1589,7 @@
                                 @endphp
                                 <a href="{{ route('news.show', ['article' => $article->slug]) }}" wire:navigate class="flex items-start gap-3 p-2.5 rounded-xl bg-[#0D1422]/70 hover:bg-[#0D1422] border border-[#253248]/60 hover:border-amber-500/40 transition group">
                                     @if(!empty($thumb))
-                                        <img src="{{ $thumb }}" alt="{{ $article->title }}" loading="lazy" onerror="this.style.display='none'" class="w-20 h-14 sm:w-24 sm:h-16 rounded-lg object-cover block shrink-0 border border-[#253248]" />
+                                        <img src="{{ route('img.opt', ['src' => $thumb, 'w' => 192, 'h' => 136, 'q' => 78]) }}" alt="{{ $article->title }}" width="96" height="68" loading="lazy" decoding="async" onerror="this.style.display='none'" class="w-20 h-14 sm:w-24 sm:h-16 rounded-lg object-cover block shrink-0 border border-[#253248]" />
                                     @else
                                         <div class="w-20 h-14 sm:w-24 sm:h-16 rounded-lg bg-[#172337] border border-[#253248] flex items-center justify-center shrink-0 text-amber-400/70 text-lg">
                                             🏏

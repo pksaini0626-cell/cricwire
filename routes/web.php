@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Route;
 // Home & Live Scores
 Route::get('/', App\Livewire\Pages\HomeLiveScores::class)->name('home');
 Route::get('/live-scores', App\Livewire\Pages\HomeLiveScores::class);
+Route::get('/img/opt', \App\Http\Controllers\ImageOptimizeController::class)->name('img.opt');
 
 // Match Detail Views - Primary SEO Industry-Standard URL Structure
 Route::get('/match-detail/{seriesSlug}/{tab}/{matchSlug}', App\Livewire\Pages\MatchDetail::class)
