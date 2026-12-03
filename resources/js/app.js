@@ -434,15 +434,20 @@ function createMatchDetailEngine(config) {
                 this.lastEvent = ballKey;
 
                 // Determine voice event to speak (4, 6, W, or ball type)
-                const ballType = String(latestBall.type || latestBall.runs || payload.last_ball_event || payload.event || '').toLowerCase();
+                const backendEvent = String(latestBall.event_type || '').toLowerCase();
+                const ballType = String(latestBall.type || latestBall.runs || payload.last_ball_event || payload.event || '').toLowerCase().trim();
                 const runs = String(latestBall.runs || '');
-                let eventType = ballType;
-                if (runs === '4' || ballType.includes('four') || ballType === '4') {
-                    eventType = '4';
-                } else if (runs === '6' || ballType.includes('six') || ballType === '6') {
-                    eventType = '6';
-                } else if (ballType.includes('wicket') || ballType.includes('out') || ballType === 'w') {
+                let eventType = backendEvent || ballType;
+                if (backendEvent === 'wide') {
+                    eventType = 'wide';
+                } else if (backendEvent === 'noball') {
+                    eventType = 'no ball';
+                } else if (backendEvent === 'wicket' || ballType === 'wicket' || ballType === 'out' || ballType === 'w') {
                     eventType = 'w';
+                } else if (runs === '4' || backendEvent === 'four' || ballType === 'four' || ballType === '4') {
+                    eventType = '4';
+                } else if (runs === '6' || backendEvent === 'six' || ballType === 'six' || ballType === '6') {
+                    eventType = '6';
                 }
                 this.speakEvent(eventType);
             }
@@ -456,21 +461,21 @@ function createMatchDetailEngine(config) {
             let speechText = text;
             const lower = (text || '').toLowerCase();
 
-            if (lower.includes('four') || lower === '4') {
+            if (lower === 'four' || lower === '4') {
                 speechText = 'Four Runs!';
-            } else if (lower.includes('six') || lower === '6') {
+            } else if (lower === 'six' || lower === '6') {
                 speechText = 'Six Runs!';
-            } else if (lower.includes('out') || lower.includes('wicket') || lower === 'w') {
+            } else if (lower === 'out' || lower === 'wicket' || lower === 'w') {
                 speechText = 'Wicket!';
-            } else if (lower.includes('dot') || lower === '0' || lower === '0 run') {
+            } else if (lower === 'dot' || lower === '0' || lower === '0 run') {
                 speechText = 'Dot Ball';
-            } else if (lower.includes('1 run') || lower === '1') {
+            } else if (lower === '1 run' || lower === '1') {
                 speechText = 'One Run';
-            } else if (lower.includes('2 run') || lower === '2') {
+            } else if (lower === '2 run' || lower === '2') {
                 speechText = 'Two Runs';
-            } else if (lower.includes('wide')) {
+            } else if (lower === 'wide' || lower === 'wd') {
                 speechText = 'Wide Ball';
-            } else if (lower.includes('no ball')) {
+            } else if (lower === 'no ball' || lower === 'noball' || lower === 'nb') {
                 speechText = 'No Ball';
             }
 
