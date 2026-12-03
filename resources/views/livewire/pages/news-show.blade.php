@@ -84,6 +84,7 @@
 
         // Split HTML paragraphs to inject mid-article ad (sanitize guest post links/HTML)
         $articleContent = $article->is_guest_post ? $article->sanitized_content : ($article->content ?? '');
+        $articleContent = preg_replace('/<p>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>/i', '', $articleContent) ?? $articleContent;
         $paragraphs = preg_split('/(<\/p>|<\/div>)/i', $articleContent, -1, PREG_SPLIT_DELIM_CAPTURE);
         $totalParts = count($paragraphs);
         $insertIndex = (int) floor($totalParts / 2);
@@ -192,7 +193,7 @@
                 <x-ad-slot slot="news_in_feed" />
 
                 <!-- Article Body Content with In-Article Ad Splitting -->
-                <div class="prose prose-invert prose-base sm:prose-lg max-w-none text-slate-300 leading-relaxed space-y-4 prose-headings:text-white prose-headings:font-black prose-headings:tracking-tight prose-a:text-amber-400 hover:prose-a:underline prose-strong:text-white">
+                <div class="article-content prose prose-invert prose-base sm:prose-lg max-w-none prose-headings:text-white prose-headings:font-black prose-headings:tracking-tight prose-a:text-amber-400 hover:prose-a:underline prose-strong:text-white">
                     @if($totalParts > 4 && $insertIndex > 0)
                         @php
                             $firstHalf = implode('', array_slice($paragraphs, 0, $insertIndex + 2));
@@ -520,4 +521,93 @@
 
     <!-- Floating Mobile Bottom Navigation -->
     <x-bottom-nav />
+
+    <style>
+        .article-content {
+            font-size: 1.035rem;
+            line-height: 1.8;
+            color: #cbd5e1;
+        }
+        .article-content p:empty {
+            display: none;
+        }
+        .article-content > * + * {
+            margin-top: 1.15rem;
+        }
+        .article-content h2 {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #ffffff;
+            margin-top: 2rem;
+            margin-bottom: 0.75rem;
+            line-height: 1.3;
+        }
+        .article-content h3 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #fbbf24;
+            margin-top: 1.6rem;
+            margin-bottom: 0.6rem;
+            line-height: 1.35;
+        }
+        .article-content p {
+            margin-top: 0;
+            margin-bottom: 1.15rem;
+        }
+        .article-content ul,
+        .article-content ol {
+            margin-top: 0.75rem;
+            margin-bottom: 1.25rem;
+            padding-left: 1.4rem;
+        }
+        .article-content li + li {
+            margin-top: 0.45rem;
+        }
+        .article-content blockquote {
+            margin: 1.5rem 0;
+            padding: 1rem 1.25rem;
+            border-left: 4px solid #fbbf24;
+            background: rgba(15, 23, 42, 0.85);
+            border-radius: 0 0.75rem 0.75rem 0;
+        }
+        .article-content img {
+            margin: 1.6rem auto;
+            border-radius: 0.875rem;
+            border: 1px solid #1e293b;
+        }
+        .article-content .table-wrapper,
+        .article-content table {
+            width: 100%;
+            margin: 1.6rem 0;
+            border-collapse: collapse;
+            overflow-x: auto;
+            display: block;
+        }
+        @media (min-width: 640px) {
+            .article-content table {
+                display: table;
+            }
+        }
+        .article-content th {
+            background: rgba(245, 158, 11, 0.14);
+            color: #fbbf24;
+            font-size: 0.75rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            padding: 0.75rem 1rem;
+            border: 1px solid #1e293b;
+            text-align: left;
+        }
+        .article-content td {
+            padding: 0.7rem 1rem;
+            border: 1px solid #1e293b;
+            background: rgba(15, 23, 42, 0.6);
+            color: #e2e8f0;
+            font-size: 0.875rem;
+        }
+        .article-content tr:nth-child(even) td {
+            background: rgba(30, 41, 59, 0.35);
+        }
+    </style>
 </div>

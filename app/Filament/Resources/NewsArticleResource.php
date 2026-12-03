@@ -145,6 +145,109 @@ class NewsArticleResource extends Resource
                                         . '</div><p></p>';
                                     $set('content', $current . $ctaHtml);
                                 }),
+
+                            Forms\Components\Actions\Action::make('insertSportsTable')
+                                ->label('📊 Insert Data Table')
+                                ->icon('heroicon-o-table-cells')
+                                ->color('success')
+                                ->size('sm')
+                                ->modalHeading('Visual Sports Table Builder')
+                                ->modalDescription('Build a responsive HTML table for Playing XI, Head-to-Head stats, Points Tables, or Venue/Pitch stats.')
+                                ->modalSubmitActionLabel('Insert Table')
+                                ->form([
+                                    Forms\Components\Select::make('preset')
+                                        ->label('Table Preset')
+                                        ->options([
+                                            'custom' => 'Custom Rows & Columns',
+                                            'h2h' => 'Head-to-Head Stats (Team A vs Team B)',
+                                            'playing_xi' => 'Playing XI Comparison (2 Columns)',
+                                            'pitch_stats' => 'Venue / Pitch Stats',
+                                        ])
+                                        ->default('custom')
+                                        ->live()
+                                        ->afterStateUpdated(function (?string $state, Forms\Set $set) {
+                                            match ($state) {
+                                                'h2h' => (function () use ($set) {
+                                                    $set('headers', 'Stat, India, Australia');
+                                                    $set('rows_data', "Matches Played | 54 | 54\nWins | 28 | 24\nNo Result | 2 | 2\nHighest Total | 399/5 | 389/4");
+                                                })(),
+                                                'playing_xi' => (function () use ($set) {
+                                                    $set('headers', 'Pos, Team A Playing XI, Team B Playing XI');
+                                                    $set('rows_data', "1 | Rohit Sharma (c) | Travis Head\n2 | Shubman Gill | Mitchell Marsh\n3 | Virat Kohli | Steve Smith (c)");
+                                                })(),
+                                                'pitch_stats' => (function () use ($set) {
+                                                    $set('headers', 'Metric, Value');
+                                                    $set('rows_data', "Avg 1st Innings Score | 178\nAvg 2nd Innings Score | 162\nPace vs Spin Wickets | 62% / 38%\nToss Winner Choice | Bat First (58%)");
+                                                })(),
+                                                default => null,
+                                            };
+                                        }),
+
+                                    Forms\Components\TextInput::make('headers')
+                                        ->label('Column Headers (comma-separated)')
+                                        ->placeholder('Stat, India, Australia')
+                                        ->required(),
+
+                                    Forms\Components\Textarea::make('rows_data')
+                                        ->label('Table Rows')
+                                        ->rows(5)
+                                        ->required()
+                                        ->placeholder("Matches Played | 54 | 54\nWins | 28 | 24")
+                                        ->helperText('Enter one row per line, values separated by | (pipe). Example: Matches Played | 54 | 54'),
+                                ])
+                                ->action(function (array $data, Forms\Get $get, Forms\Set $set) {
+                                    $headers = array_values(array_filter(
+                                        array_map('trim', explode(',', $data['headers'] ?? '')),
+                                        fn (string $h): bool => $h !== ''
+                                    ));
+
+                                    $theadHtml = '';
+                                    if (! empty($headers)) {
+                                        $thCells = implode('', array_map(fn (string $h): string => '<th>' . e($h) . '</th>', $headers));
+                                        $theadHtml = "<thead><tr>{$thCells}</tr></thead>";
+                                    }
+
+                                    $lines = preg_split('/\r\n|\r|\n/', trim($data['rows_data'] ?? ''));
+                                    $tbodyRows = [];
+                                    foreach ($lines as $line) {
+                                        $line = trim($line);
+                                        if ($line === '') {
+                                            continue;
+                                        }
+                                        $cells = array_map('trim', explode('|', $line));
+                                        $tdCells = implode('', array_map(fn (string $c): string => '<td>' . e($c) . '</td>', $cells));
+                                        $tbodyRows[] = "<tr>{$tdCells}</tr>";
+                                    }
+
+                                    $tbodyHtml = '<tbody>' . implode('', $tbodyRows) . '</tbody>';
+                                    $tableHtml = '<div class="table-wrapper"><table>' . $theadHtml . $tbodyHtml . '</table></div><p></p>';
+
+                                    $current = $get('content') ?? '';
+                                    $set('content', $current . $tableHtml);
+                                }),
+
+                            Forms\Components\Actions\Action::make('editHtmlSource')
+                                ->label('🔍 Edit Raw HTML / Table Source')
+                                ->icon('heroicon-o-code-bracket')
+                                ->color('gray')
+                                ->size('sm')
+                                ->modalHeading('Edit Raw HTML / Table Source')
+                                ->modalDescription('Fine-tune table cells, embeds, or HTML snippets directly.')
+                                ->modalSubmitActionLabel('Apply HTML')
+                                ->fillForm(fn (Forms\Get $get): array => [
+                                    'html_source' => $get('content') ?? '',
+                                ])
+                                ->form([
+                                    Forms\Components\Textarea::make('html_source')
+                                        ->label('Raw HTML Source')
+                                        ->rows(18)
+                                        ->extraInputAttributes([
+                                            'style' => 'font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px; line-height: 1.5;',
+                                        ]),
+                                ])
+                                ->action(function (array $data, Forms\Set $set) {
+                                    $set('content', $data['html_source'] ?? '');
+                                }),
                         ]),
                     ])
                     ->columnSpanFull(),
