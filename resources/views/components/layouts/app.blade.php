@@ -28,21 +28,16 @@
             $ga4MeasurementId = \App\Support\LiveEngineConfig::ga4MeasurementId();
         @endphp
 
-        <!-- Google Tag Manager / gtag -->
-        <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-KX6J92NK"></script>
+        <!-- Google Tag Manager / gtag (deferred until idle/interaction) -->
         <script>
             window.dataLayer = window.dataLayer || [];
             function gtag(){dataLayer.push(arguments);}
             gtag('js', new Date());
         </script>
 
-        <!-- Google Analytics 4 (GA4) -->
+        <!-- Google Analytics 4 (GA4) config queued; script deferred -->
         @if(!empty($ga4MeasurementId))
-            <script async src="https://www.googletagmanager.com/gtag/js?id={{ urlencode($ga4MeasurementId) }}"></script>
             <script>
-                window.dataLayer = window.dataLayer || [];
-                function gtag(){dataLayer.push(arguments);}
-                gtag('js', new Date());
                 gtag('config', @js($ga4MeasurementId));
             </script>
         @endif
@@ -197,8 +192,44 @@
         <!-- Push Notification Permission Banner -->
         <x-push-permission-banner />
 
-        <!-- Cricwire Push Messaging Helper -->
-        <script src="{{ asset('js/cricwire-push.js') }}" defer data-navigate-once></script>
+        <!-- Deferred GTM & Cricwire Push Messaging Helper -->
+        <script data-navigate-once>
+            (function () {
+                if (window.__cricwireDeferredLoaded) return;
+                var loaded = false;
+                function loadDeferred() {
+                    if (loaded) return;
+                    loaded = true;
+                    window.__cricwireDeferredLoaded = true;
+                    var gtm = document.createElement('script');
+                    gtm.async = true;
+                    gtm.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-KX6J92NK';
+                    document.head.appendChild(gtm);
+
+                    @if(!empty($ga4MeasurementId))
+                    var ga4 = document.createElement('script');
+                    ga4.async = true;
+                    ga4.src = 'https://www.googletagmanager.com/gtag/js?id={{ urlencode($ga4MeasurementId) }}';
+                    document.head.appendChild(ga4);
+                    @endif
+
+                    var push = document.createElement('script');
+                    push.defer = true;
+                    push.src = '{{ asset('js/cricwire-push.js') }}';
+                    document.body.appendChild(push);
+                }
+                ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(function (ev) {
+                    window.addEventListener(ev, loadDeferred, { once: true, passive: true });
+                });
+                window.addEventListener('load', function () {
+                    if ('requestIdleCallback' in window) {
+                        requestIdleCallback(loadDeferred, { timeout: 3000 });
+                    } else {
+                        setTimeout(loadDeferred, 2500);
+                    }
+                }, { once: true });
+            })();
+        </script>
 
         @livewireScripts
 
