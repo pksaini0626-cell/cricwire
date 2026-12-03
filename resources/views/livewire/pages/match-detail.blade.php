@@ -1166,6 +1166,35 @@
                 </div>
             @endif
 
+            <!-- Pre-Match Engagement Hook: Games Promo Card -->
+            <div class="rounded-2xl bg-gradient-to-br from-slate-900 via-amber-950/20 to-slate-900 border border-amber-500/30 p-4 shadow-lg shadow-amber-500/5">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <div>
+                        <p class="text-[10px] font-black uppercase tracking-widest text-amber-400">Pre-Match Games</p>
+                        <h3 class="text-sm font-extrabold text-white mt-0.5">Win CricGems Before First Ball</h3>
+                    </div>
+                    <span class="text-xl">🎮</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <a
+                        href="{{ url('/games/toss-prediction' . (!empty($matchId) ? '?match_id=' . urlencode((string) $matchId) : '')) }}"
+                        wire:navigate
+                        class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-300 transition"
+                    >
+                        <span>🪙 Play the Toss &amp; Win 2x CricGems</span>
+                        <span class="shrink-0">→</span>
+                    </a>
+                    <a
+                        href="{{ url('/games/captain-battle') }}"
+                        wire:navigate
+                        class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-slate-700 hover:border-amber-400/40 text-xs font-bold text-slate-100 transition"
+                    >
+                        <span>⚔️ Play with Your Friends — Make Your Own Team</span>
+                        <span class="shrink-0">→</span>
+                    </a>
+                </div>
+            </div>
+
             <!-- 6. In-Feed Banner Ad Space (Zero Whitespace Fallback) -->
             <x-ad-banner placement="upcoming_match" />
         </div>

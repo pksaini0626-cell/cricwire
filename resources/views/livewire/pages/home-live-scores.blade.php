@@ -1156,11 +1156,52 @@
                 </div>
 
                 <!-- Primary Match Cards Stack Feed -->
-                <div class="cricket-matches-stack">
+                <div class="cricket-matches-stack w-full min-w-0 overflow-hidden">
+                    <!-- Instant Tab/Pagination Skeleton Loader -->
+                    <div
+                        wire:loading.flex
+                        wire:target="setTab,nextUpcomingPage,prevUpcomingPage,setUpcomingPage,nextFinishedPage,prevFinishedPage"
+                        class="flex-col gap-3 w-full"
+                    >
+                        @for($sk = 0; $sk < 3; $sk++)
+                            <div class="w-full rounded-xl border border-[#253248] bg-[#111B2B]/80 p-4 animate-pulse">
+                                <div class="flex items-center justify-between gap-2 mb-3">
+                                    <div class="h-3 w-32 bg-slate-800 rounded"></div>
+                                    <div class="h-4 w-16 bg-slate-800 rounded-full"></div>
+                                </div>
+                                <div class="space-y-2.5">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center gap-2">
+                                            <div class="w-6 h-6 rounded-full bg-slate-800"></div>
+                                            <div class="h-3.5 w-24 bg-slate-800 rounded"></div>
+                                        </div>
+                                        <div class="h-3.5 w-14 bg-slate-800 rounded"></div>
+                                    </div>
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center gap-2">
+                                            <div class="w-6 h-6 rounded-full bg-slate-800"></div>
+                                            <div class="h-3.5 w-24 bg-slate-800 rounded"></div>
+                                        </div>
+                                        <div class="h-3.5 w-14 bg-slate-800 rounded"></div>
+                                    </div>
+                                </div>
+                                <div class="mt-3 pt-2.5 border-t border-slate-800/70 flex items-center justify-between">
+                                    <div class="h-3 w-40 bg-slate-800 rounded"></div>
+                                    <div class="h-3 w-16 bg-slate-800 rounded"></div>
+                                </div>
+                            </div>
+                        @endfor
+                    </div>
+
+                    <div
+                        wire:loading.remove
+                        wire:target="setTab,nextUpcomingPage,prevUpcomingPage,setUpcomingPage,nextFinishedPage,prevFinishedPage"
+                        class="w-full min-w-0 space-y-3"
+                    >
                     @if($activeTab === 'live')
                         @forelse($liveMatches as $match)
                             @php $mId = (string) ($match['match_id'] ?? $match['id'] ?? ''); @endphp
-                            <div x-show="!pinnedMatches.includes('{{ $mId }}') && !skippedIds.includes('{{ $mId }}')">
+                            <div class="w-full min-w-0" x-show="!pinnedMatches.includes('{{ $mId }}') && !skippedIds.includes('{{ $mId }}')">
                                 <x-match-card :match="$match" />
                             </div>
                         @empty
@@ -1173,7 +1214,7 @@
                     @elseif($activeTab === 'upcoming')
                         @forelse($paginatedUpcomingMatches as $match)
                             @php $mId = (string) ($match['match_id'] ?? $match['id'] ?? ''); @endphp
-                            <div x-show="!pinnedMatches.includes('{{ $mId }}') && !skippedIds.includes('{{ $mId }}')">
+                            <div class="w-full min-w-0" x-show="!pinnedMatches.includes('{{ $mId }}') && !skippedIds.includes('{{ $mId }}')">
                                 <x-match-card :match="$match" status="upcoming" />
                             </div>
                         @empty
@@ -1215,7 +1256,7 @@
                     @elseif($activeTab === 'finished')
                         @forelse($paginatedFinishedMatches as $match)
                             @php $mId = (string) ($match['match_id'] ?? $match['id'] ?? ''); @endphp
-                            <div x-show="!pinnedMatches.includes('{{ $mId }}') && !skippedIds.includes('{{ $mId }}')">
+                            <div class="w-full min-w-0" x-show="!pinnedMatches.includes('{{ $mId }}') && !skippedIds.includes('{{ $mId }}')">
                                 <x-match-card :match="$match" status="finished" />
                             </div>
                         @empty
@@ -1254,6 +1295,7 @@
                             </div>
                         @endif
                     @endif
+                    </div>
                 </div>
 
                 <!-- Restore Hidden Matches Action -->
@@ -1691,6 +1733,27 @@
 
         </div>
     </div>
+
+    <!-- Write for Cricwire Guest Posting CTA Banner -->
+    <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 sm:pb-8">
+        <div class="rounded-2xl bg-gradient-to-r from-[#111B2B] via-amber-950/25 to-[#111B2B] border border-amber-500/30 p-4 sm:p-6 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div class="min-w-0">
+                <span class="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-amber-400 bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 rounded-full">
+                    ✍️ Guest Creators Program
+                </span>
+                <h3 class="text-sm sm:text-base font-extrabold text-white mt-2 leading-snug">
+                    ✍️ Love Cricket? Write Match Previews &amp; Analysis, Get Featured &amp; Earn 1,000 CricGems!
+                </h3>
+            </div>
+            <a
+                href="https://cricwire.in/write-for-us"
+                class="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-black shadow-lg shadow-amber-500/20 transition active:scale-95"
+            >
+                <span>Write for Cricwire</span>
+                <span>→</span>
+            </a>
+        </div>
+    </section>
 
     <!-- Desktop Global Footer -->
     <x-footer />

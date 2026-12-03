@@ -4,6 +4,7 @@ namespace App\Livewire\Pages;
 
 use App\Models\Friendship;
 use App\Models\SquadBattle;
+use App\Models\User;
 use App\Services\CricGemsService;
 use App\Services\SquadBattleService;
 use Illuminate\Support\Facades\Auth;
@@ -68,7 +69,7 @@ class CaptainBattlePage extends Component
 
         $result = $battleService->createChallenge(
             $user,
-            $this->selectedOpponentId,
+            User::findOrFail($this->selectedOpponentId),
             $this->selectedMatchId,
             $this->selectedTeamSize
         );

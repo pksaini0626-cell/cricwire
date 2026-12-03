@@ -19,10 +19,6 @@
                 </h1>
                 <p class="text-xs sm:text-sm text-slate-400 mt-0.5 font-medium">Headlines, pitch reports, predictions &amp; fantasy tips</p>
             </div>
-
-            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-black uppercase tracking-wider bg-slate-900 border border-slate-800 text-amber-400">
-                {{ $totalCount }} {{ $totalCount === 1 ? 'Story' : 'Stories' }}
-            </span>
         </div>
 
         <!-- Horizontal Category Pills -->
