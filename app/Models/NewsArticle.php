@@ -16,6 +16,7 @@ class NewsArticle extends Model
         'series_slug',
         'series_name',
         'match_id',
+        'external_match_id',
         'title',
         'slug',
         'category',

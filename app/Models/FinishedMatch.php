@@ -30,6 +30,6 @@ class FinishedMatch extends Model
 
     public function reportArticle()
     {
-        return $this->hasOne(NewsArticle::class, 'match_id', 'match_id');
+        return $this->hasOne(NewsArticle::class, 'external_match_id', 'match_id');
     }
 }
