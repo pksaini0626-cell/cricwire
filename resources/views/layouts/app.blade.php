@@ -197,5 +197,103 @@
                 });
             }
         </script>
+        <!-- Smart PWA / WebApp Install Popup -->
+        <div
+            x-data="{
+                showInstall: false,
+                isIos: false,
+                deferredPrompt: null,
+                init() {
+                    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+                    if (isStandalone) return;
+
+                    const dismissedUntil = parseInt(localStorage.getItem('cricwire_pwa_dismissed_until') || '0', 10);
+                    if (Date.now() < dismissedUntil) return;
+
+                    const ua = window.navigator.userAgent || '';
+                    this.isIos = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+
+                    window.addEventListener('beforeinstallprompt', (e) => {
+                        e.preventDefault();
+                        this.deferredPrompt = e;
+                        setTimeout(() => { this.showInstall = true; }, 2500);
+                    });
+
+                    if (this.isIos) {
+                        setTimeout(() => { this.showInstall = true; }, 3500);
+                    }
+                },
+                async installApp() {
+                    if (this.deferredPrompt) {
+                        this.deferredPrompt.prompt();
+                        await this.deferredPrompt.userChoice;
+                        this.deferredPrompt = null;
+                        this.showInstall = false;
+                    }
+                },
+                dismiss() {
+                    localStorage.setItem('cricwire_pwa_dismissed_until', (Date.now() + 7 * 24 * 60 * 60 * 1000).toString());
+                    this.showInstall = false;
+                }
+            }"
+            x-show="showInstall"
+            x-cloak
+            x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0 translate-y-4"
+            x-transition:enter-end="opacity-100 translate-y-0"
+            x-transition:leave="transition ease-in duration-150"
+            x-transition:leave-start="opacity-100 translate-y-0"
+            x-transition:leave-end="opacity-0 translate-y-4"
+            style="display: none;"
+            class="fixed bottom-20 sm:bottom-5 inset-x-3 sm:left-auto sm:right-5 sm:w-96 z-50 rounded-2xl bg-slate-950/95 backdrop-blur-xl border border-amber-500/35 shadow-2xl shadow-amber-500/15 p-4 text-slate-100"
+        >
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-lg shrink-0">
+                        📲
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-extrabold text-white">Install Cricwire App</p>
+                        <template x-if="!isIos">
+                            <p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                                Get instant live scores, toss alerts &amp; faster loading right from your home screen.
+                            </p>
+                        </template>
+                        <template x-if="isIos">
+                            <p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                                Tap <strong class="text-amber-300">Share</strong> <span aria-hidden="true">⬆️</span> then <strong class="text-amber-300">Add to Home Screen</strong> for instant live scores.
+                            </p>
+                        </template>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    @click="dismiss()"
+                    class="text-slate-400 hover:text-white text-xs p-1 rounded-lg hover:bg-slate-800 transition shrink-0"
+                    aria-label="Dismiss Install Prompt"
+                >
+                    ✕
+                </button>
+            </div>
+
+            <div class="mt-3 flex items-center justify-end gap-2">
+                <button
+                    type="button"
+                    @click="dismiss()"
+                    class="px-3 py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition"
+                >
+                    Not now
+                </button>
+                <template x-if="!isIos && deferredPrompt">
+                    <button
+                        type="button"
+                        @click="installApp()"
+                        class="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black transition"
+                    >
+                        Install App
+                    </button>
+                </template>
+            </div>
+        </div>
     </body>
 </html>

@@ -165,7 +165,7 @@
                     x-transition:leave-start="opacity-100 scale-100 translate-y-0"
                     x-transition:leave-end="opacity-0 scale-95 translate-y-1"
                     style="display: none;"
-                    class="absolute right-0 sm:right-0 -mr-12 sm:mr-0 mt-2 w-80 sm:w-96 rounded-2xl bg-slate-900/95 backdrop-blur-2xl border border-white/10 shadow-2xl z-50 overflow-hidden"
+                    class="fixed inset-x-3 top-16 w-auto max-w-md mx-auto sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96 sm:max-w-none sm:mx-0 rounded-2xl bg-slate-900/95 backdrop-blur-2xl border border-white/10 shadow-2xl z-50 overflow-hidden"
                 >
                     <!-- Header -->
                     <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between bg-slate-800/40">
@@ -254,24 +254,25 @@
                     <button
                         type="button"
                         @click.stop="walletOpen = !walletOpen; open = false"
-                        class="flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 rounded-full bg-slate-900/95 hover:bg-slate-800 border border-amber-500/35 shadow-md shadow-amber-500/10 transition cursor-pointer select-none focus:outline-none"
+                        class="flex items-center gap-1.5 sm:gap-2 p-2 sm:px-2.5 sm:py-1.5 rounded-full bg-slate-900/95 hover:bg-slate-800 border border-amber-500/35 shadow-md shadow-amber-500/10 transition cursor-pointer select-none focus:outline-none"
                         title="Open CricGems Wallet"
                         aria-label="Open CricGems Wallet"
                         :aria-expanded="walletOpen.toString()"
                     >
-                        <svg class="w-3.5 h-3.5 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <svg class="w-4 h-4 sm:w-3.5 sm:h-3.5 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h13a2 2 0 012 2v2h-4a3 3 0 000 6h4v2a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 12h5" />
                         </svg>
-                        <span class="text-xs leading-none">💎</span>
-                        <span class="text-xs font-black text-amber-300 tabular-nums" x-text="formatGems(gemsBalance)">{{ number_format($walletBalance) }}</span>
+                        <span class="hidden sm:inline-flex items-center gap-1 text-xs leading-none">
+                            <span>💎</span>
+                            <span class="font-black text-amber-300 tabular-nums" x-text="formatGems(gemsBalance)">{{ number_format($walletBalance) }}</span>
+                        </span>
 
-                        <span class="h-3.5 w-[1px] bg-slate-700/80"></span>
+                        <span class="hidden sm:inline-flex h-3.5 w-[1px] bg-slate-700/80"></span>
 
-                        <span class="flex items-center gap-0.5 text-[11px] font-extrabold text-orange-400 tabular-nums">
+                        <span class="hidden sm:inline-flex items-center gap-0.5 text-[11px] font-extrabold text-orange-400 tabular-nums">
                             <span>🔥</span>
-                            <span class="sm:hidden">{{ $walletStreak }}d</span>
-                            <span class="hidden sm:inline">Day {{ $walletStreak }}</span>
+                            <span>Day {{ $walletStreak }}</span>
                         </span>
                     </button>
 
