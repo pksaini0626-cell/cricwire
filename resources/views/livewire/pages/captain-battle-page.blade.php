@@ -34,15 +34,15 @@
                     ⚔️ 1v1 Friends • Live Squad Draft
                 </div>
                 <h1 class="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                    Captain vs Captain — Squad Runs Battle
+                    Captain Squad Battle
                 </h1>
                 <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl">
-                    Challenge a friend on any upcoming <strong class="text-amber-300">T20 or ODI</strong> match. Draft <strong class="text-emerald-300">5v5</strong> or <strong class="text-emerald-300">3v3</strong> live turn-by-turn, swap benched players before lock, and win <strong class="text-amber-300">1 Batting Run = 1 CricGem</strong>!
+                    Challenge a friend on any upcoming <strong class="text-amber-300">T20 or ODI</strong> match. Draft <strong class="text-emerald-300">5v5</strong> or <strong class="text-emerald-300">3v3</strong> players live and win <strong class="text-amber-300">1 CricGem per run</strong>.
                 </p>
 
                 @if($user && (int) $user->cric_gems < 100)
                     <div class="mt-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200">
-                        ⚠️ Minimum <strong>100 CricGems</strong> required to create or accept a Captain Battle. Earn gems via daily streaks &amp; referrals on <a href="{{ route('more') }}" wire:navigate class="underline text-amber-300 font-bold">/more</a>.
+                        ⚠️ Minimum <strong>100 CricGems</strong> required to start or accept a battle. Earn gems via daily streaks on <a href="{{ route('more') }}" wire:navigate class="underline text-amber-300 font-bold">Profile &amp; Rewards</a>.
                     </div>
                 @endif
             </section>
@@ -119,7 +119,7 @@
                             </div>
                             @if($friends->isEmpty())
                                 <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
-                                    No friends yet. Add friends from <a href="{{ route('more') }}" wire:navigate class="text-amber-300 underline font-bold">/more</a> to challenge them!
+                                    No friends added yet. Add friends in <a href="{{ route('more') }}" wire:navigate class="text-amber-300 underline font-bold">More → Friends</a> to send a challenge.
                                 </div>
                             @else
                                 <div class="space-y-1.5 max-h-52 overflow-y-auto pr-1">
@@ -278,4 +278,5 @@
     </div>
 
     <x-footer />
+    <x-bottom-nav />
 </div>

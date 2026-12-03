@@ -89,20 +89,20 @@ class TossPredictionPage extends Component
             return;
         }
 
-        $result = $tossService->submitPrediction(
-            $user,
-            $matchData,
-            $this->tossPredictedTeam,
-            (int) $this->selectedGems
-        );
-
-        if (!$result['ok']) {
-            $this->tossError = $result['error'] ?? 'Could not lock your toss prediction.';
+        try {
+            $prediction = $tossService->submitPrediction(
+                $user,
+                $matchData,
+                $this->tossPredictedTeam,
+                (int) $this->selectedGems
+            );
+        } catch (\RuntimeException $e) {
+            $this->tossError = $e->getMessage();
             return;
         }
 
-        $prediction = $result['prediction'];
-        $this->tossSuccess = "Locked! You predicted {$prediction->predicted_team_name} to win the toss for {$prediction->entry_gems} 💎 (Potential Win: {$prediction->potential_reward_gems} 💎).";
+        $potentialReward = (int) $prediction->entry_gems * 2;
+        $this->tossSuccess = "Locked! You predicted {$prediction->predicted_team} to win the toss for {$prediction->entry_gems} 💎 (Potential Win: {$potentialReward} 💎).";
         $this->tossPredictedTeam = null;
     }
 

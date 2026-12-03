@@ -9,13 +9,13 @@
                 <div class="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                     <div>
                         <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-black uppercase tracking-wider mb-2">
-                            <span>🎮</span> Cricwire Arena • Free Virtual Games
+                            <span>🎮</span> Free Virtual Games
                         </div>
                         <h1 class="text-2xl sm:text-3xl font-black text-white tracking-tight">
                             Cricket Games Hub
                         </h1>
                         <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl">
-                            Pick a game below to play with virtual <strong class="text-amber-300">CricGems</strong>. Predict match tosses solo or challenge friends in live 1v1 Captain Squad Battles!
+                            Play free cricket games with virtual <strong class="text-amber-300">CricGems</strong> — no real money involved.
                         </p>
                     </div>
 
@@ -84,11 +84,11 @@
             <!-- Flagship Game Cards -->
             <section class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <!-- Card 1: Toss Prediction -->
-                <div class="group relative rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/20 border border-slate-800 hover:border-amber-500/50 p-5 sm:p-6 shadow-xl transition-all flex flex-col justify-between gap-5">
-                    <div class="space-y-3">
+                <div class="group relative rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/20 border border-slate-800 hover:border-amber-500/50 p-5 sm:p-6 shadow-xl transition-all flex flex-col justify-between gap-4">
+                    <div class="space-y-2.5">
                         <div class="flex items-center justify-between gap-2 flex-wrap">
                             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-black uppercase tracking-wider">
-                                Solo • 2x CricGems
+                                Solo • 2x Reward
                             </span>
                             <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold">
                                 {{ $openTossMatchesCount }} Open {{ \Illuminate\Support\Str::plural('Match', $openTossMatchesCount) }}
@@ -96,19 +96,19 @@
                         </div>
 
                         <h2 class="text-xl sm:text-2xl font-black text-white tracking-tight">
-                            🪙 Toss Prediction (Solo • 2x CricGems)
+                            🪙 Toss Prediction
                         </h2>
 
-                        <p class="text-sm text-slate-300 leading-relaxed">
-                            Pick an upcoming match, predict the toss winner solo, and win 2x CricGems!
+                        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                            Pick who wins the toss on upcoming matches before the 5-minute lock and win 2x CricGems.
                         </p>
                     </div>
 
-                    <div class="pt-2">
+                    <div class="pt-1">
                         <a
                             href="{{ route('games.toss') }}"
                             wire:navigate
-                            class="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-black uppercase tracking-wider shadow-lg shadow-amber-500/20 transition"
+                            class="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-lg shadow-amber-500/20 transition"
                         >
                             <span>Play Toss Prediction →</span>
                         </a>
@@ -116,8 +116,8 @@
                 </div>
 
                 <!-- Card 2: Captain Squad Battle -->
-                <div class="group relative rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/20 border border-slate-800 hover:border-emerald-500/50 p-5 sm:p-6 shadow-xl transition-all flex flex-col justify-between gap-5">
-                    <div class="space-y-3">
+                <div class="group relative rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/20 border border-slate-800 hover:border-emerald-500/50 p-5 sm:p-6 shadow-xl transition-all flex flex-col justify-between gap-4">
+                    <div class="space-y-2.5">
                         <div class="flex items-center justify-between gap-2 flex-wrap">
                             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-black uppercase tracking-wider">
                                 1v1 Friends • Live Draft
@@ -134,22 +134,43 @@
                         </div>
 
                         <h2 class="text-xl sm:text-2xl font-black text-white tracking-tight">
-                            ⚔️ Captain Squad Battle (1v1 Friends)
+                            ⚔️ Captain Squad Battle
                         </h2>
 
-                        <p class="text-sm text-slate-300 leading-relaxed">
-                            Challenge a friend, draft 5v5 or 3v3 players live, and earn 1 CricGem per run!
+                        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                            Challenge a friend, draft 5v5 or 3v3 players turn-by-turn, and earn 1 CricGem per run scored.
                         </p>
                     </div>
 
-                    <div class="pt-2">
+                    <div class="pt-1">
                         <a
                             href="{{ route('games.captain-battle') }}"
                             wire:navigate
-                            class="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-sm font-black uppercase tracking-wider shadow-lg shadow-emerald-500/20 transition"
+                            class="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-lg shadow-emerald-500/20 transition"
                         >
-                            <span>Play 1v1 Battle →</span>
+                            <span>Start 1v1 Battle →</span>
                         </a>
+                    </div>
+                </div>
+            </section>
+
+            <!-- How CricGems Work (Clean Mobile Guide + SEO Context) -->
+            <section class="rounded-2xl bg-slate-900/70 border border-slate-800 p-4 sm:p-5 space-y-3">
+                <h2 class="text-sm font-black text-white uppercase tracking-wider">
+                    How Free Cricket Games &amp; CricGems Work
+                </h2>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-300">
+                    <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800/80 space-y-1">
+                        <div class="font-bold text-amber-300">1. Earn Free CricGems</div>
+                        <p class="text-slate-400 leading-relaxed">Get +500 CricGems on sign-in plus daily streak rewards and guest article bonuses.</p>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800/80 space-y-1">
+                        <div class="font-bold text-emerald-300">2. Predict Toss or Draft XI</div>
+                        <p class="text-slate-400 leading-relaxed">Enter Solo Toss Predictions before the 5-minute cutoff or draft 3v3 / 5v5 T20 &amp; ODI squads with friends.</p>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800/80 space-y-1">
+                        <div class="font-bold text-cyan-300">3. Instant Auto-Settlement</div>
+                        <p class="text-slate-400 leading-relaxed">Winnings settle automatically after the toss or match ends. Virtual loyalty points only — zero real-money betting.</p>
                     </div>
                 </div>
             </section>
@@ -157,4 +178,5 @@
     </div>
 
     <x-footer />
+    <x-bottom-nav />
 </div>
