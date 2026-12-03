@@ -2383,19 +2383,22 @@ class CricketLiveApiService
             }
 
             $rawHtmlText = (string) ($item['text'] ?? $item['commentary'] ?? $item['comm'] ?? $item['description'] ?? $item['title'] ?? '');
-            $cleanText = trim(preg_replace('/\s+/', ' ', strip_tags($rawHtmlText)));
+            $cleanText = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($rawHtmlText), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
             $lowerText = strtolower($cleanText);
-            $rawType = strtolower(trim((string) ($item['type'] ?? $item['event'] ?? '')));
-            $rawLabelInput = trim((string) ($item['raw_label'] ?? $item['label'] ?? ''));
+            $rawType = strtolower(trim((string) ($item['type'] ?? '')));
+            $rawLabelInput = trim((string) ($item['ball_type'] ?? $item['event'] ?? $item['raw_label'] ?? $item['label'] ?? $item['runs'] ?? ''));
             $upperLabelInput = strtoupper($rawLabelInput);
             $explicitRuns = is_numeric($item['runs'] ?? $item['run'] ?? null) ? (int) ($item['runs'] ?? $item['run']) : null;
+            $isWicketFlag = !empty($item['is_wicket']);
 
             $classified = $this->classifyBallDelivery(
                 $rawType,
+                $cleanText,
                 $lowerText,
                 $rawHtmlText,
                 $upperLabelInput,
-                $explicitRuns
+                $explicitRuns,
+                $isWicketFlag
             );
 
             $sig = "{$over}.{$ball}|{$classified['event_type']}|{$classified['runs']}|" . md5($lowerText . '|' . $upperLabelInput);
@@ -2453,10 +2456,12 @@ class CricketLiveApiService
      */
     protected function classifyBallDelivery(
         string $rawType,
+        string $cleanText,
         string $lowerText,
         string $rawHtmlText,
         string $upperLabelInput,
-        ?int $explicitRuns
+        ?int $explicitRuns,
+        bool $isWicketFlag = false
     ): array {
         // Parse runs mentioned in commentary text when API returns runs=0
         $textRuns = null;
@@ -2474,12 +2479,35 @@ class CricketLiveApiService
             ? $explicitRuns
             : ($textRuns ?? ($explicitRuns ?? 0));
 
-        // 1. Wicket
-        $isWicket = str_contains($rawType, 'wicket')
-            || str_contains($rawType, 'out')
-            || $upperLabelInput === 'W'
-            || preg_match('/<b>\s*(?:out|thats\s+out!?)\s*<\/b>/i', $rawHtmlText) === 1
-            || preg_match('/(?:,\s*out\b|\bthats\s+out\b|\bwicket\b|\bbowled\b|\blbw\b|\bstumped\b|\brun\s*out\b|\bhit\s*wicket\b|\bcaught\s+(?:by|behind|&|and)\b)/i', $lowerText) === 1;
+        // 1. Wide
+        if ($rawType === 'wide' || $rawType === 'wd' || preg_match('/^(\d+)?WD$/i', $upperLabelInput) === 1) {
+            $wideRuns = $runs > 0 ? $runs : 0;
+            if ($wideRuns === 0 && preg_match('/\b(\d+)\s+wides?\b/i', $lowerText, $mWd)) {
+                $wideRuns = (int) $mWd[1];
+            }
+            return [
+                'runs' => $wideRuns,
+                'raw_label' => $upperLabelInput !== '' ? $upperLabelInput : ($wideRuns > 1 ? "{$wideRuns}WD" : 'WD'),
+                'event_type' => 'wide',
+            ];
+        }
+
+        // 2. No Ball
+        if (in_array($rawType, ['no ball', 'noball', 'nb'], true) || preg_match('/^(\d+)?NB$/i', $upperLabelInput) === 1) {
+            $extraRuns = $runs > 0 ? $runs : 0;
+            return [
+                'runs' => $extraRuns,
+                'raw_label' => $upperLabelInput !== '' ? $upperLabelInput : ($extraRuns > 0 ? "{$extraRuns}NB" : 'NB'),
+                'event_type' => 'noball',
+            ];
+        }
+
+        // 3. Wicket — STRICT CHECK ONLY
+        $isWicket = $rawType === 'wicket'
+            || $rawType === 'out'
+            || in_array($upperLabelInput, ['W', 'WK', 'WKT', 'WICKET', 'OUT', '1W', '2W'], true)
+            || $isWicketFlag
+            || preg_match('/\b(OUT!|b\s+[A-Z]|c\s+[A-Z]|lbw\s+b|run\s+out|st\s+[A-Z]|hit\s+wicket)\b/', $cleanText) === 1;
 
         if ($isWicket) {
             return [
@@ -2489,43 +2517,8 @@ class CricketLiveApiService
             ];
         }
 
-        // 2. No Ball
-        $isNoBall = str_contains($rawType, 'no ball')
-            || str_contains($rawType, 'noball')
-            || $rawType === 'nb'
-            || str_contains($upperLabelInput, 'NB')
-            || preg_match('/\b(no\s*-?\s*ball|noball)\b/i', $lowerText) === 1;
-
-        if ($isNoBall) {
-            $extraRuns = $runs > 0 ? $runs : 0;
-            return [
-                'runs' => $extraRuns,
-                'raw_label' => $extraRuns > 0 ? "{$extraRuns}NB" : 'NB',
-                'event_type' => 'noball',
-            ];
-        }
-
-        // 3. Wide
-        $isWide = str_contains($rawType, 'wide')
-            || $rawType === 'wd'
-            || str_contains($upperLabelInput, 'WD')
-            || preg_match('/<b>\s*(?:\d+\s+)?wides?\s*<\/b>/i', $rawHtmlText) === 1
-            || preg_match('/(?:,\s*(?:\d+\s+)?wides?\b|^\s*(?:\d+\s+)?wides?\b)/i', $lowerText) === 1;
-
-        if ($isWide) {
-            $wideRuns = $runs > 0 ? $runs : 0;
-            if ($wideRuns === 0 && preg_match('/\b(\d+)\s+wides?\b/i', $lowerText, $mWd)) {
-                $wideRuns = (int) $mWd[1];
-            }
-            return [
-                'runs' => $wideRuns,
-                'raw_label' => $wideRuns > 1 ? "{$wideRuns}WD" : 'WD',
-                'event_type' => 'wide',
-            ];
-        }
-
         // 4. Six
-        if ($runs === 6 || $upperLabelInput === '6' || str_contains($rawType, 'six')) {
+        if ($upperLabelInput === '6' || $rawType === 'six' || (int) $runs === 6) {
             return [
                 'runs' => 6,
                 'raw_label' => '6',
@@ -2534,7 +2527,7 @@ class CricketLiveApiService
         }
 
         // 5. Four
-        if ($runs === 4 || $upperLabelInput === '4' || str_contains($rawType, 'four')) {
+        if ($upperLabelInput === '4' || $rawType === 'four' || (int) $runs === 4) {
             return [
                 'runs' => 4,
                 'raw_label' => '4',
@@ -2542,20 +2535,28 @@ class CricketLiveApiService
             ];
         }
 
-        // 6. Normal Run (1, 2, 3, 5, etc.)
-        if ($runs > 0 || (is_numeric($upperLabelInput) && (int) $upperLabelInput > 0)) {
-            $r = $runs > 0 ? $runs : (int) $upperLabelInput;
+        // 6. Dot Ball
+        if ($upperLabelInput === '0' || $upperLabelInput === '•' || $upperLabelInput === '.') {
+            return [
+                'runs' => 0,
+                'raw_label' => '•',
+                'event_type' => 'dot',
+            ];
+        }
+
+        // 7. Normal Run (1, 2, 3, 5, etc.)
+        if ((int) $runs > 0 || (is_numeric($upperLabelInput) && (int) $upperLabelInput > 0)) {
+            $r = (int) $runs > 0 ? (int) $runs : (int) $upperLabelInput;
             return [
                 'runs' => $r,
-                'raw_label' => (string) $r,
+                'raw_label' => (string) max(0, $r),
                 'event_type' => 'run',
             ];
         }
 
-        // 7. Dot Ball
         return [
             'runs' => 0,
-            'raw_label' => '0',
+            'raw_label' => '•',
             'event_type' => 'dot',
         ];
     }
@@ -2793,12 +2794,16 @@ class CricketLiveApiService
                     $ball = $parts[1] ?? '';
                 }
 
+                $rawCommText = (string) ($c['text'] ?? $c['commentary'] ?? $c['comm'] ?? '');
+                $cleanCommText = html_entity_decode(strip_tags($rawCommText), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $cleanCommText = trim(preg_replace('/\s+/', ' ', $cleanCommText));
+
                 $mapped[] = [
                     'over' => $over,
                     'ball' => $ball,
                     'runs' => $c['runs'] ?? $c['run'] ?? 0,
                     'type' => $c['type'] ?? $c['event'] ?? 'ball',
-                    'text' => $c['text'] ?? $c['commentary'] ?? $c['comm'] ?? '',
+                    'text' => $cleanCommText,
                     'batsman' => $c['batsman'] ?? $c['batsman_name'] ?? $c['batter'] ?? '',
                     'bowler' => $c['bowler'] ?? $c['bowler_name'] ?? '',
                 ];
