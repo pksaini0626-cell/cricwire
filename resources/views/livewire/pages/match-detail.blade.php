@@ -455,10 +455,10 @@
                     <span>Live updates paused (Inactive) — Tap to resume</span>
                 </button>
 
-                <div class="flex items-center space-x-1.5 text-[11px] text-slate-400 bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-800 shrink-0">
+                <!-- <div class="flex items-center space-x-1.5 text-[11px] text-slate-400 bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-800 shrink-0">
                     <span class="w-2 h-2 rounded-full {{ $isLive ? 'bg-rose-500 animate-ping' : 'bg-emerald-400' }}"></span>
                     <span class="font-mono">{{ $isLive ? 'LIVE FEED' : 'IST (UTC+5:30)' }}</span>
-                </div>
+                </div> -->
             </div>
         </div>
     </nav>
