@@ -25,7 +25,7 @@ class MatchReportGeneratorService
     {
         $matchId = (string) $finishedMatch->match_id;
 
-        $existing = NewsArticle::where('match_id', $matchId)->first();
+        $existing = NewsArticle::where('external_match_id', $matchId)->first();
         if ($existing) {
             return $existing;
         }
@@ -183,7 +183,7 @@ class MatchReportGeneratorService
 
         return NewsArticle::create([
             'author_id' => $authorId,
-            'match_id' => $matchId,
+            'external_match_id' => $matchId,
             'series_id' => $matchedSeries?->id,
             'series_slug' => $matchedSeries?->slug,
             'series_name' => $seriesName,
