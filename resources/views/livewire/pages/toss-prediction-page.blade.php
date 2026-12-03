@@ -92,10 +92,9 @@
                                     $startFormatted = !empty($m['start_time_ist'])
                                         ? \Carbon\Carbon::parse($m['start_time_ist'], 'Asia/Kolkata')->format('M d, h:i A')
                                         : '';
-                                    $locksLabel = $m['locks_at_label'] ?? '';
                                 @endphp
                                 <option value="{{ $m['match_id'] }}">
-                                    {{ $m['team_a'] }} vs {{ $m['team_b'] }} ({{ $m['format'] ?? 'Match' }}) — Starts {{ $startFormatted }} IST (Closes {{ $locksLabel }})@if(!empty($m['user_prediction'])) (Already Predicted ✓)@endif
+                                    {{ $m['team_a'] }} vs {{ $m['team_b'] }} • {{ $m['format'] ?? 'Match' }} • {{ $startFormatted }} IST @if(!empty($m['user_prediction']))✓@endif
                                 </option>
                             @endforeach
                         </select>
@@ -170,22 +169,24 @@
 
                     <!-- Step 3: Select CricGems Entry -->
                     <div class="space-y-2.5">
-                        <label for="toss-gems-select" class="block text-xs font-black uppercase tracking-wider text-slate-300">
-                            Step 3 — Select CricGems Entry
-                        </label>
-                        <select
-                            id="toss-gems-select"
-                            wire:model.live="selectedGems"
-                            class="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 rounded-xl px-3.5 py-3 text-xs sm:text-sm text-white font-semibold focus:outline-none"
-                        >
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-black uppercase tracking-wider text-slate-300">
+                                Step 3 — Entry CricGems
+                            </span>
+                            <span class="text-xs font-bold text-emerald-300">
+                                Win 2x ({{ number_format((int) $selectedGems * 2) }} 💎)
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-5 gap-2">
                             @foreach($tossEntryTiers as $tier)
-                                <option value="{{ $tier }}">
-                                    💎 {{ number_format($tier) }} CricGems (Win {{ number_format($tier * 2) }} CricGems)
-                                </option>
+                                <button
+                                    type="button"
+                                    wire:click="$set('selectedGems', {{ $tier }})"
+                                    class="py-2.5 px-2 rounded-xl border text-xs font-mono font-black transition text-center {{ (int) $selectedGems === (int) $tier ? 'bg-amber-400 text-slate-950 border-amber-400 shadow-md shadow-amber-500/20' : 'bg-slate-950 border-slate-800 text-slate-200 hover:border-slate-600' }}"
+                                >
+                                    {{ $tier }} 💎
+                                </button>
                             @endforeach
-                        </select>
-                        <div class="text-xs font-bold text-emerald-300">
-                            Potential Reward: 2x ({{ number_format((int) $selectedGems * 2) }} CricGems)
                         </div>
                     </div>
 
@@ -232,7 +233,7 @@
                                             {{ $pred->team_a }} vs {{ $pred->team_b }}
                                         </div>
                                         <div class="text-[11px] text-slate-400">
-                                            Picked <strong class="text-amber-300">{{ $pred->predicted_team_name }}</strong> • Entry: {{ number_format((int) $pred->entry_gems) }} 💎 • Potential: {{ number_format((int) $pred->potential_reward_gems) }} 💎
+                                            Picked <strong class="text-amber-300">{{ $pred->predicted_team }}</strong> • Entry: {{ number_format((int) $pred->entry_gems) }} 💎 • {{ $pred->status === 'won' ? 'Won' : 'Potential' }}: {{ number_format($pred->status === 'won' ? (int) $pred->payout_gems : ((int) $pred->entry_gems * 2)) }} 💎
                                         </div>
                                     </div>
                                     <span class="px-2.5 py-1 rounded-full border text-[11px] font-bold self-start sm:self-center {{ $statusBadge['class'] }}">
@@ -248,4 +249,5 @@
     </div>
 
     <x-footer />
+    <x-bottom-nav />
 </div>

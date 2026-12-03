@@ -112,9 +112,10 @@ class CaptainBattlePage extends Component
             return;
         }
 
-        $result = $battleService->acceptChallenge($battle, $user);
-        if (!$result['ok']) {
-            $this->challengeError = $result['error'] ?? 'Could not accept challenge.';
+        try {
+            $battleService->acceptChallenge($battle, $user);
+        } catch (\RuntimeException $e) {
+            $this->challengeError = $e->getMessage();
             return;
         }
 
@@ -134,7 +135,12 @@ class CaptainBattlePage extends Component
             return;
         }
 
-        $battleService->declineChallenge($battle, $user);
+        try {
+            $battleService->declineChallenge($battle, $user);
+        } catch (\RuntimeException $e) {
+            $this->challengeError = $e->getMessage();
+            return;
+        }
         $this->challengeSuccess = 'Challenge declined.';
     }
 

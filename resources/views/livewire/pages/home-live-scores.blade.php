@@ -39,7 +39,7 @@
             $activePinnableMatches[] = $m;
         }
     }
-    foreach ($activeUpcomingMatches as $m) {
+    foreach (array_slice($activeUpcomingMatches, 0, 15) as $m) {
         $id = (string) ($m['match_id'] ?? $m['id'] ?? '');
         if ($id !== '' && !isset($seenPinIds[$id])) {
             $seenPinIds[$id] = true;
@@ -120,10 +120,7 @@
                 return;
             }
 
-            // Zero-Refresh Fast Alpine.js Poller hitting /api/live/home every 10s when Live tab is active and !document.hidden
-            if (this.activeTab === 'live' && !document.hidden && this.isUserActive()) {
-                this.fetchHomeData();
-            }
+            // Zero-Refresh Fast Alpine.js Poller hitting /api/matches/live every 10s when Live tab is active and !document.hidden
             this.startPoller();
 
             document.addEventListener('visibilitychange', () => {
@@ -479,11 +476,6 @@
             'finished' => $finishedMatches,
             default => $liveMatches,
         };
-
-        // Fetch recent news for rail
-        $recentNews = \App\Models\NewsArticle::where('is_published', true)->latest()->take(4)->get();
-        // Fetch active poll for rail
-        $activePoll = \App\Models\Poll::where('is_active', true)->latest()->first();
     @endphp
 
     <!-- Sub-Header Quick Action Strip (Series Pulse + Live Refresh) -->
@@ -1115,13 +1107,25 @@
                     </button>
                 </div>
 
+                <!-- Compact SEO Primary Heading -->
+                <div class="flex items-center justify-between gap-2 px-0.5">
+                    <h1 class="text-sm sm:text-base font-black text-white tracking-tight">
+                        Live Cricket Scores &amp; Ball-by-Ball Updates
+                    </h1>
+                    <span class="text-[11px] font-semibold text-slate-400 shrink-0 hidden sm:inline">
+                        {{ $liveCount }} Live • {{ $upcomingCount }} Upcoming
+                    </span>
+                </div>
+
                 <!-- Match Feed Hub Header + Segmented Filter Tabs -->
-                <div id="matches-hub" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#111B2B] p-2.5 sm:p-3 rounded-xl border border-[#253248]">
-                    <div class="flex items-center gap-2 px-1">
+                <div id="matches-hub" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[#111B2B] p-2.5 sm:p-3 rounded-xl border border-[#253248]">
+                    <div class="flex items-center justify-between sm:justify-start gap-2 px-1">
                         <span class="text-xs font-black uppercase tracking-wider text-[#F8FAFC] flex items-center gap-1.5">
-                            <span class="w-2 h-2 rounded-full bg-amber-400"></span> Matches Hub
+                            <span class="w-2 h-2 rounded-full bg-amber-400"></span> Matches
                         </span>
-                        <span class="text-[10px] text-[#64748B] font-medium hidden sm:inline">• Real-time Ball-by-Ball Feed</span>
+                        <span class="text-[11px] text-slate-400 font-medium sm:hidden">
+                            {{ $liveCount }} Live • {{ $upcomingCount }} Upcoming
+                        </span>
                     </div>
 
                     <!-- Filter Tabs Segmented Control Component -->
@@ -1618,8 +1622,8 @@
             <!-- SIDEBAR RAIL: Sports Pulse & Community Widgets (Right, 4-cols on desktop) -->
             <aside class="cricket-rail">
 
-                <!-- 1. Featured Tournaments & Hubs Card -->
-                <section class="cricket-card">
+                <!-- 1. Featured Tournaments & Hubs Card (Desktop Sidebar — mobile uses Top Hubs strip) -->
+                <section class="cricket-card hidden lg:block">
                     <div class="cricket-card-header">
                         <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
                             <span>🏆</span> Featured Series Hub
@@ -1660,15 +1664,15 @@
                 <x-ad-banner placement="desktop_left" />
 
                 <!-- 2. Community Fan Poll Widget -->
-                <section class="cricket-card">
-                    <div class="cricket-card-header">
-                        <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
-                            <span>🗳️</span> Fan Pulse Poll
-                        </h2>
-                        <a href="{{ route('polls') }}" wire:navigate class="text-[11px] text-[#94A3B8] hover:text-amber-400 transition">All Polls →</a>
-                    </div>
-                    <div class="cricket-card-body">
-                        @if($activePoll)
+                @if($activePoll)
+                    <section class="cricket-card">
+                        <div class="cricket-card-header">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
+                                <span>🗳️</span> Fan Pulse Poll
+                            </h2>
+                            <a href="{{ route('polls') }}" wire:navigate class="text-[11px] text-[#94A3B8] hover:text-amber-400 transition">All Polls →</a>
+                        </div>
+                        <div class="cricket-card-body">
                             @php
                                 $totalV = ($activePoll->votes_a ?? 0) + ($activePoll->votes_b ?? 0) + ($activePoll->votes_c ?? 0);
                                 $pA = $totalV > 0 ? round((($activePoll->votes_a ?? 0) / $totalV) * 100) : 50;
@@ -1685,49 +1689,9 @@
                                     <span class="text-cyan-400 font-mono font-bold text-xs shrink-0 ml-2">{{ $pB }}%</span>
                                 </a>
                             </div>
-                        @else
-                            <p class="text-xs text-[#F8FAFC] font-medium mb-3 leading-relaxed">Who will take the trophy this season?</p>
-                            <div class="space-y-2">
-                                <a href="{{ route('polls') }}" wire:navigate class="w-full text-left text-xs bg-[#0D1422] hover:bg-[#172337] px-3 py-2.5 rounded-lg border border-[#253248] transition flex justify-between items-center">
-                                    <span class="text-[#F8FAFC]">India</span>
-                                    <span class="text-amber-400 font-mono font-bold text-xs">68%</span>
-                                </a>
-                                <a href="{{ route('polls') }}" wire:navigate class="w-full text-left text-xs bg-[#0D1422] hover:bg-[#172337] px-3 py-2.5 rounded-lg border border-[#253248] transition flex justify-between items-center">
-                                    <span class="text-[#F8FAFC]">Australia</span>
-                                    <span class="text-cyan-400 font-mono font-bold text-xs">32%</span>
-                                </a>
-                            </div>
-                        @endif
-                    </div>
-                </section>
-
-                <!-- 3. Editorial Cricket News Widget -->
-                <section class="cricket-card">
-                    <div class="cricket-card-header">
-                        <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
-                            <span>📰</span> Latest News &amp; Insights
-                        </h2>
-                        <a href="{{ route('news.index') }}" wire:navigate class="text-[11px] text-[#94A3B8] hover:text-amber-400 transition">All News →</a>
-                    </div>
-                    <div class="cricket-card-body">
-                        <div class="space-y-3">
-                            @forelse($recentNews as $article)
-                                <a href="{{ route('news.show', ['article' => $article->slug]) }}" wire:navigate class="block p-2 rounded-lg bg-[#0D1422]/60 hover:bg-[#0D1422] border border-[#253248]/50 hover:border-amber-500/30 transition group">
-                                    <p class="line-clamp-2 text-xs font-medium text-[#F8FAFC] group-hover:text-amber-400 transition-colors leading-relaxed">
-                                        {{ $article->title }}
-                                    </p>
-                                    <span class="text-[10px] text-[#64748B] mt-1 block">
-                                        {{ $article->published_at ? $article->published_at->diffForHumans() : 'Recent' }}
-                                    </span>
-                                </a>
-                            @empty
-                                <div class="text-xs text-[#94A3B8]">
-                                    Stay tuned for upcoming editorial reports and match previews.
-                                </div>
-                            @endforelse
                         </div>
-                    </div>
-                </section>
+                    </section>
+                @endif
 
                 <!-- Ad Banner Slot (Desktop Right) -->
                 <x-ad-banner placement="desktop_right" />
@@ -1738,23 +1702,36 @@
     </div>
 
     <!-- Write for Cricwire Guest Posting CTA Banner -->
-    <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 sm:pb-8">
-        <div class="rounded-2xl bg-gradient-to-r from-[#111B2B] via-amber-950/25 to-[#111B2B] border border-amber-500/30 p-4 sm:p-6 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+    <section class="max-w-[1480px] mx-auto w-full px-4 sm:px-6 pt-2 pb-4">
+        <div class="rounded-2xl bg-gradient-to-r from-[#111B2B] via-amber-950/25 to-[#111B2B] border border-amber-500/30 p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div class="min-w-0">
                 <span class="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-amber-400 bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 rounded-full">
-                    ✍️ Guest Creators Program
+                    ✍️ Guest Creators
                 </span>
-                <h3 class="text-sm sm:text-base font-extrabold text-white mt-2 leading-snug">
-                    ✍️ Love Cricket? Write Match Previews &amp; Analysis, Get Featured &amp; Earn 1,000 CricGems!
-                </h3>
+                <h2 class="text-sm sm:text-base font-extrabold text-white mt-2 leading-snug">
+                    Write Match Previews &amp; Analysis, Get Featured &amp; Earn 1,000 CricGems
+                </h2>
             </div>
             <a
-                href="https://cricwire.in/write-for-us"
+                href="{{ route('guest-post.create') }}"
+                wire:navigate
                 class="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-black shadow-lg shadow-amber-500/20 transition active:scale-95"
             >
                 <span>Write for Cricwire</span>
                 <span>→</span>
             </a>
+        </div>
+    </section>
+
+    <!-- SEO Cricket Match Center Overview -->
+    <section class="max-w-[1480px] mx-auto w-full px-4 sm:px-6 pb-24 sm:pb-10">
+        <div class="rounded-2xl bg-[#0D1422] border border-[#253248]/80 p-4 sm:p-5 text-xs text-slate-400 leading-relaxed space-y-2">
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-200">
+                Fast Live Cricket Scores, Commentary &amp; Tournament Coverage on Cricwire
+            </h2>
+            <p>
+                Follow real-time live cricket scores, ball-by-ball commentary, toss updates, full scorecards, and Playing XI lineups across International Tests, ODIs, T20Is, IPL 2026, ICC Champions Trophy, Big Bash League, and global T20 leagues. Check upcoming match schedules, series points tables, official ICC player &amp; team rankings, and play free CricGems cricket prediction games on mobile or desktop.
+            </p>
         </div>
     </section>
 

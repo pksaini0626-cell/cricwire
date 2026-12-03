@@ -142,9 +142,6 @@
     }
 </style>
     <body class="min-h-screen bg-slate-950 text-slate-100 font-sans antialiased selection:bg-amber-500 selection:text-black">
-        <!-- Mobile-Only App Welcome / Splash Screen -->
-        <x-mobile-welcome-splash />
-
         <!-- Global SPA Navigation & Request Loader -->
         <x-cricket-loader />
 

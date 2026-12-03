@@ -88,9 +88,9 @@ class HomeLiveScores extends Component
             $items
         ));
 
-        $liveMatches = $apiService->enrichMatchesWithTossState($formatList($liveController->getLiveMatches()));
+        $liveMatches = $apiService->enrichMatchesWithTossState($formatList($liveController->getLiveMatches()), false);
         $upcomingMatches = $formatList($upcomingController->getUpcomingMatches());
-        $todayUpcomingMatches = $apiService->enrichMatchesWithTossState($formatList($apiService->filterTodayUpcomingMatches($upcomingMatches)));
+        $todayUpcomingMatches = $apiService->enrichMatchesWithTossState($formatList($apiService->filterTodayUpcomingMatches($upcomingMatches)), false);
         $finishedMatches = $formatList($finishedController->getFinishedMatches());
 
         // Pagination bounds calculation
@@ -107,7 +107,7 @@ class HomeLiveScores extends Component
         }
 
         // Paginated slices for upcoming and finished
-        $paginatedUpcomingMatches = $apiService->enrichMatchesWithTossState(array_slice($upcomingMatches, ($this->upcomingPage - 1) * $this->perPage, $this->perPage));
+        $paginatedUpcomingMatches = $apiService->enrichMatchesWithTossState(array_slice($upcomingMatches, ($this->upcomingPage - 1) * $this->perPage, $this->perPage), false);
         $paginatedFinishedMatches = array_slice($finishedMatches, ($this->finishedPage - 1) * $this->perPage, $this->perPage);
 
         // Hydrate missing finished scores for the active finished page (DB archive + once-per-match scorecard lookup)
@@ -150,6 +150,8 @@ class HomeLiveScores extends Component
             ->latest('published_at')
             ->take(5)
             ->get();
+
+        $activePoll = \App\Models\Poll::where('is_active', true)->latest()->first();
 
         $seoData = class_exists(\App\Services\Seo\CricketSeoService::class)
             ? \App\Services\Seo\CricketSeoService::forHome()
@@ -218,6 +220,7 @@ class HomeLiveScores extends Component
             'matches' => $currentMatches,
             'featuredNews' => $featuredNews,
             'recentNews' => $recentNews,
+            'activePoll' => $activePoll,
             'seoData' => $seoData,
             'captainAlertBattles' => $captainAlertBattles,
             'recentSquadBattles' => $recentSquadBattles,
