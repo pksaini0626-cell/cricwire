@@ -1692,7 +1692,7 @@
                                             <div class="text-xs font-semibold text-white mb-0.5" x-text="comm.title || (comm.bowler ? (comm.bowler + ' to ' + comm.batsman) : comm.batsman)"></div>
                                         </template>
                                         <template x-if="comm.description || comm.text">
-                                            <p class="text-xs text-slate-300 leading-relaxed" x-text="comm.description || comm.text"></p>
+                                            <p class="text-xs text-slate-300 leading-relaxed" x-text="String(comm.description || comm.text || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()"></p>
                                         </template>
                                     </div>
                                 </template>
@@ -1723,7 +1723,7 @@
                                             <div class="text-xs font-semibold text-white mb-0.5">{{ $comm['title'] }}</div>
                                         @endif
                                         @if(!empty($comm['description']) || !empty($comm['text']))
-                                            <p class="text-xs text-slate-300 leading-relaxed">{{ $comm['description'] ?? $comm['text'] }}</p>
+                                            <p class="text-xs text-slate-300 leading-relaxed">{{ trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags((string) ($comm['description'] ?? $comm['text'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8'))) }}</p>
                                         @endif
                                     </div>
                                 @empty
