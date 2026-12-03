@@ -262,28 +262,28 @@
     }"
     x-show="!isSkipped"
     x-cloak
-    class="relative group"
+    class="relative group w-full max-w-full min-w-0"
 >
     <div 
         role="link"
         tabindex="0"
         @click="window.Livewire?.navigate ? window.Livewire.navigate('{{ $detailUrl }}') : (window.location.href = '{{ $detailUrl }}')"
         @keydown.enter="window.Livewire?.navigate ? window.Livewire.navigate('{{ $detailUrl }}') : (window.location.href = '{{ $detailUrl }}')"
-        class="block cursor-pointer rounded-2xl bg-[#111B2B] border {{ $isLive ? 'border-amber-500/35 shadow-lg shadow-amber-500/5' : 'border-[#253248]' }} hover:border-amber-500/45 p-4 space-y-2.5 transition-all duration-150 relative overflow-hidden"
+        class="block w-full max-w-full box-border cursor-pointer rounded-2xl bg-[#111B2B] border {{ $isLive ? 'border-amber-500/35 shadow-lg shadow-amber-500/5' : 'border-[#253248]' }} hover:border-amber-500/45 p-3.5 sm:p-4 space-y-2.5 transition-all duration-150 relative overflow-hidden"
         :class="{ 'ring-1 ring-amber-400/50 border-amber-500/45': isPinned }"
     >
         {{-- ───── HEADER ROW: Match Stage · Series · Status · Favorite Star ───── --}}
-        <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-800/70">
+        <div class="flex items-center justify-between gap-2 min-w-0 pb-2.5 border-b border-slate-800/70">
             {{-- Left: Match stage pill + Series name --}}
             <div class="flex items-center gap-2 min-w-0 flex-1">
-                <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-slate-800/90 text-amber-400 border border-slate-700/80 whitespace-nowrap shrink-0">
+                <span class="shrink-0 max-w-[110px] truncate px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-amber-500/15 text-amber-400 border border-amber-500/30">
                     {{ $matchs }}
                 </span>
                 <a 
                     href="{{ route('series.detail', ['seriesSlug' => $seriesSlug, 'tab' => 'matches']) }}" 
                     wire:navigate 
                     @click.stop
-                    class="text-[11px] font-medium text-slate-400 hover:text-amber-400 transition-colors truncate" 
+                    class="min-w-0 flex-1 truncate text-xs font-medium text-slate-400 hover:text-amber-400 transition-colors" 
                     title="{{ $series }}"
                 >
                     {{ $series }}
@@ -324,19 +324,19 @@
         {{-- ───── 2-ROW BROADCAST SCOREBOARD (Hero Score + Full Team Names) ───── --}}
         <div class="space-y-1">
             {{-- Team A Row --}}
-            <div class="flex items-center justify-between gap-3 py-1">
+            <div class="flex items-center justify-between gap-2.5 min-w-0 py-1">
                 <div class="flex items-center gap-2.5 min-w-0 flex-1">
                     @if(!empty($teamAImg))
-                        <img src="{{ $teamAImg }}" alt="{{ $teamAName }}" loading="lazy" class="w-7 h-7 rounded-full object-cover bg-slate-950 border border-slate-800 shrink-0" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-                        <div style="display:none" class="w-7 h-7 rounded-full bg-slate-950 border border-slate-800 text-[10px] font-bold text-amber-400 items-center justify-center shrink-0">
+                        <img src="{{ $teamAImg }}" alt="{{ $teamAName }}" loading="lazy" class="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover bg-slate-900 border border-slate-800 shrink-0" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                        <div style="display:none" class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-bold text-amber-400 items-center justify-center shrink-0">
                             {{ substr($teamAShort, 0, 3) }}
                         </div>
                     @else
-                        <div class="w-7 h-7 rounded-full bg-slate-950 border border-slate-800 text-[10px] font-bold text-amber-400 flex items-center justify-center shrink-0">
+                        <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-bold text-amber-400 flex items-center justify-center shrink-0">
                             {{ substr($teamAShort, 0, 3) }}
                         </div>
                     @endif
-                    <span class="text-[13px] font-semibold text-slate-200 leading-snug line-clamp-2" title="{{ $teamAName }}">
+                    <span class="min-w-0 flex-1 text-xs sm:text-sm font-bold text-slate-100 leading-snug line-clamp-2 break-words" title="{{ $teamAName }}">
                         {{ $teamAName }}
                     </span>
                 </div>
@@ -351,19 +351,19 @@
             </div>
 
             {{-- Team B Row --}}
-            <div class="flex items-center justify-between gap-3 py-1">
+            <div class="flex items-center justify-between gap-2.5 min-w-0 py-1">
                 <div class="flex items-center gap-2.5 min-w-0 flex-1">
                     @if(!empty($teamBImg))
-                        <img src="{{ $teamBImg }}" alt="{{ $teamBName }}" loading="lazy" class="w-7 h-7 rounded-full object-cover bg-slate-950 border border-slate-800 shrink-0" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-                        <div style="display:none" class="w-7 h-7 rounded-full bg-slate-950 border border-slate-800 text-[10px] font-bold text-amber-400 items-center justify-center shrink-0">
+                        <img src="{{ $teamBImg }}" alt="{{ $teamBName }}" loading="lazy" class="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover bg-slate-900 border border-slate-800 shrink-0" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                        <div style="display:none" class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-bold text-amber-400 items-center justify-center shrink-0">
                             {{ substr($teamBShort, 0, 3) }}
                         </div>
                     @else
-                        <div class="w-7 h-7 rounded-full bg-slate-950 border border-slate-800 text-[10px] font-bold text-amber-400 flex items-center justify-center shrink-0">
+                        <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-bold text-amber-400 flex items-center justify-center shrink-0">
                             {{ substr($teamBShort, 0, 3) }}
                         </div>
                     @endif
-                    <span class="text-[13px] font-semibold text-slate-200 leading-snug line-clamp-2" title="{{ $teamBName }}">
+                    <span class="min-w-0 flex-1 text-xs sm:text-sm font-bold text-slate-100 leading-snug line-clamp-2 break-words" title="{{ $teamBName }}">
                         {{ $teamBName }}
                     </span>
                 </div>

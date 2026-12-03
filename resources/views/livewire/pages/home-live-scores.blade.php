@@ -58,7 +58,7 @@
         skippedIds: [],
         liveTickerData: {},
         pollInterval: null,
-        activeTab: $wire.entangle('activeTab'),
+        activeTab: @js($activeTab),
         lastActivityTime: Date.now(),
         isLocal: @js(app()->environment('local')),
         hasAutoPollParam: new URLSearchParams(window.location.search).get('autopoll') === '1',
@@ -102,7 +102,6 @@
         },
         setTab(tab) {
             this.activeTab = tab;
-            $wire.setTab(tab);
         },
         init() {
             this.syncPreferences();
@@ -1157,10 +1156,10 @@
 
                 <!-- Primary Match Cards Stack Feed -->
                 <div class="cricket-matches-stack w-full min-w-0 overflow-hidden">
-                    <!-- Instant Tab/Pagination Skeleton Loader -->
+                    <!-- Instant Pagination Skeleton Loader -->
                     <div
                         wire:loading.flex
-                        wire:target="setTab,nextUpcomingPage,prevUpcomingPage,setUpcomingPage,nextFinishedPage,prevFinishedPage"
+                        wire:target="nextUpcomingPage,prevUpcomingPage,setUpcomingPage,nextFinishedPage,prevFinishedPage"
                         class="flex-col gap-3 w-full"
                     >
                         @for($sk = 0; $sk < 3; $sk++)
@@ -1195,10 +1194,10 @@
 
                     <div
                         wire:loading.remove
-                        wire:target="setTab,nextUpcomingPage,prevUpcomingPage,setUpcomingPage,nextFinishedPage,prevFinishedPage"
+                        wire:target="nextUpcomingPage,prevUpcomingPage,setUpcomingPage,nextFinishedPage,prevFinishedPage"
                         class="w-full min-w-0 space-y-3"
                     >
-                    @if($activeTab === 'live')
+                    <div x-show="activeTab === 'live'" class="w-full min-w-0 space-y-3">
                         @forelse($liveMatches as $match)
                             @php $mId = (string) ($match['match_id'] ?? $match['id'] ?? ''); @endphp
                             <div class="w-full min-w-0" x-show="!pinnedMatches.includes('{{ $mId }}') && !skippedIds.includes('{{ $mId }}')">
@@ -1211,7 +1210,9 @@
                                 <p class="text-[#64748B] text-xs mt-1">Explore upcoming fixtures or browse recent results in the tabs above.</p>
                             </div>
                         @endforelse
-                    @elseif($activeTab === 'upcoming')
+                    </div>
+
+                    <div x-show="activeTab === 'upcoming'" x-cloak class="w-full min-w-0 space-y-3">
                         @forelse($paginatedUpcomingMatches as $match)
                             @php $mId = (string) ($match['match_id'] ?? $match['id'] ?? ''); @endphp
                             <div class="w-full min-w-0" x-show="!pinnedMatches.includes('{{ $mId }}') && !skippedIds.includes('{{ $mId }}')">
@@ -1253,7 +1254,9 @@
                             </div>
                         @endif
 
-                    @elseif($activeTab === 'finished')
+                    </div>
+
+                    <div x-show="activeTab === 'finished'" x-cloak class="w-full min-w-0 space-y-3">
                         @forelse($paginatedFinishedMatches as $match)
                             @php $mId = (string) ($match['match_id'] ?? $match['id'] ?? ''); @endphp
                             <div class="w-full min-w-0" x-show="!pinnedMatches.includes('{{ $mId }}') && !skippedIds.includes('{{ $mId }}')">
@@ -1294,7 +1297,7 @@
                                 </button>
                             </div>
                         @endif
-                    @endif
+                    </div>
                     </div>
                 </div>
 
