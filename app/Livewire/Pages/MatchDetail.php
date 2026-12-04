@@ -509,7 +509,7 @@ class MatchDetail extends Component
     protected function loadMatchData(CricketLiveApiService $apiService): array
     {
         if (config('services.cricketapi.provider') === 'api-cricket.com') {
-            $payload = app(\App\Services\Cricket\ApiCricketService::class)->getSingleEvent($this->matchId);
+            $payload = app(\App\Services\Cricket\ApiCricketService::class)->getMatchDetail($this->matchId);
         } else {
             $payload = $apiService->getFastMatchData($this->matchId, $this->tab === 'commentary');
         }
