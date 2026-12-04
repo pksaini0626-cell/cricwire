@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class ManagedMatch extends Model
 {
@@ -45,4 +46,14 @@ class ManagedMatch extends Model
         'start_time_ist' => 'datetime',
         'toss_fetched_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        $clearBlockedCache = static function (): void {
+            Cache::forget('cricket:managed_matches:blocked_ids');
+        };
+
+        static::saved($clearBlockedCache);
+        static::deleted($clearBlockedCache);
+    }
 }

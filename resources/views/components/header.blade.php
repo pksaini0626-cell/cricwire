@@ -43,7 +43,10 @@
             <!-- Search Bar (Desktop) -->
             <div class="hidden lg:flex items-center relative">
                 <input 
+                    id="header-match-search"
+                    name="search"
                     type="text" 
+                    aria-label="Search teams, series, matches"
                     placeholder="Search teams, series, matches..." 
                     class="w-48 xl:w-60 bg-slate-800/80 border border-slate-700/70 focus:border-amber-400/80 rounded-xl px-3 py-1.5 pl-8 text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-amber-400/50 transition-all"
                 >
@@ -120,7 +123,7 @@
 
                         <template x-for="item in notifications" :key="item.uid || item.id">
                             <a 
-                                :href="item.target_url || '#'" 
+                                :href="item.target_url && item.target_url !== '#' ? item.target_url : '{{ route('home') }}'" 
                                 class="block p-3.5 hover:bg-white/[0.04] transition group"
                                 :class="{'bg-amber-500/[0.06]': item.is_unread || (item.source !== 'user' && item.id > lastSeenId)}"
                             >

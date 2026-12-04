@@ -163,7 +163,14 @@ class HomeLiveScores extends Component
             ->take(5)
             ->get();
 
-        $activePoll = \App\Models\Poll::where('is_active', true)->latest()->first();
+        $activePoll = \App\Models\Poll::where('is_active', true)
+            ->where('question', 'not like', '%Team A and Team B%')
+            ->where('option_a', '!=', 'Team A')
+            ->where('option_b', '!=', 'Team B')
+            ->where('question', 'not like', '%TBD%')
+            ->where('question', 'not like', '%TBA%')
+            ->latest()
+            ->first();
 
         $seoData = class_exists(\App\Services\Seo\CricketSeoService::class)
             ? \App\Services\Seo\CricketSeoService::forHome()
@@ -413,6 +420,10 @@ class HomeLiveScores extends Component
 
             $teamA = trim((string) ($formatted['team_a'] ?? 'Team A'));
             $teamB = trim((string) ($formatted['team_b'] ?? 'Team B'));
+            $placeholderNames = ['team a', 'team b', 'tbd', 'tba', ''];
+            if (in_array(strtolower($teamA), $placeholderNames, true) && in_array(strtolower($teamB), $placeholderNames, true)) {
+                continue;
+            }
             $teamAShort = trim((string) ($formatted['team_a_short'] ?? CricketLiveApiService::generateTeamShort($teamA)));
             $teamBShort = trim((string) ($formatted['team_b_short'] ?? CricketLiveApiService::generateTeamShort($teamB)));
 
