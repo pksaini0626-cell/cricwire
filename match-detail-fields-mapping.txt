@@ -1,0 +1,164 @@
+CRICWIRE - MATCH DETAIL PAGE FIELDS & API-CRICKET JSON MAPPING
+================================================================
+Source View: resources/views/livewire/pages/match-detail.blade.php
+Source Normalizer: app/Services/Cricket/ApiCricketService.php (normalizeEvent)
+
+----------------------------------------------------------------
+1. MATCH HEADER & TEAMS
+----------------------------------------------------------------
+- Match ID
+  Blade: $matchId
+  Normalized: $match['match_id']
+  JSON Key: event_key
+
+- Series / Tournament Name
+  Blade: $series
+  Normalized: $match['series'] / $match['series_name']
+  JSON Key: league_name
+
+- Series ID
+  Blade: $match['series_id']
+  Normalized: $match['series_id']
+  JSON Key: league_key
+
+- Match Description (e.g. "1st T20I")
+  Blade: $matchs
+  Normalized: $match['matchs'] / $match['match_desc']
+  JSON Key: league_round (fallback: event_type); it should be "event_status_info"
+
+- Format / Match Type
+  Blade: $matchType
+  Normalized: $match['match_type'] / $match['format']
+  JSON Key: event_type (normalized to T20 / ODI / Test / T10 / First-class) - first class is also consider as a test
+
+- Team A Name / Short / Logo
+  Blade: $teamAName, $teamAShort, $teamAImg
+  Normalized: $match['team_a'], $match['team_a_short'], $match['team_a_img']
+  JSON Key: event_home_team, (auto-generated short code), event_home_team_logo
+
+- Team B Name / Short / Logo
+  Blade: $teamBName, $teamBShort, $teamBImg
+  Normalized: $match['team_b'], $match['team_b_short'], $match['team_b_img']
+  JSON Key: event_away_team, (auto-generated short code), event_away_team_logo
+
+- Team A Score / Overs / Run Rate
+  Blade: $scoreA / $teamAScores, $teamAOver, $match['team_a_rr']
+  Normalized: $match['score_a'] / $match['team_a_scores'], $match['team_a_over'], $match['team_a_rr']
+  JSON Key: event_home_final_result (fallback: extra[team].total), (empty), event_home_rr
+
+- Team B Score / Overs / Run Rate
+  Blade: $scoreB / $teamBScores, $teamBOver, $match['team_b_rr']
+  Normalized: $match['score_b'] / $match['team_b_scores'], $match['team_b_over'], $match['team_b_rr']
+  JSON Key: event_away_final_result (fallback: extra[team].total), (empty), event_away_rr
+
+- Combined Score
+  Blade: $combinedScore
+  Normalized: $match['score']
+  JSON Key: event_home_final_result + " | " + event_away_final_result no this is wrong, if 
+  there is a test or first class match there will be 2 innings for each team, so it should be event_home_final_result_2 + " | " + event_away_final_result_2
+  example - 
+  "event_home_final_result": "251 & 307/7d",
+  "event_away_final_result": "224 & 319",
+
+- Match Status (Live / Finished / Upcoming) & Live Flag
+  Blade: $rawStatus, $isLive, $isFinished
+  Normalized: $match['match_status'], $match['is_live']
+  JSON Key: event_status (checked first for Finished/Won/Drawn/Abandoned/No Result/Complete/Stumps), 
+  then event_live === "1" -> Live, else Upcoming
+- if event_status is "Stumps" = this is a test match and it will be continue to the next day, 
+- if event_status is "Abandoned" = this match is abandoned and it will not be played again
+- if event_status is "No Result" = this match is no result and it will not be played again
+- if event_status is "Complete" = this match is completed and it will not be played again
+- if event_status is "Finished" = this match is finished and it will not be played again
+- if event_status is "Won" = this match is won and it will not be played again
+- if event_status is "Drawn" = this match is drawn and it will not be played again
+- if event_status is "Canceled" = this match is canceled and it will not be played again
+- if "event_live": "0" = this match is not live dont show on live feed;
+
+- Status Note / Need Run Ball
+  Blade: $needRunBall
+  Normalized: $match['status_note']
+  JSON Key: event_status_info (fallback: event_status)
+  example - "event_status_info": "Jharkhand won by 15 runs",
+  example: "event_status_info": "AUS Women won by 7 wickets (with 118 balls remaining)"
+  example: "event_status_info": "Day 4 - Jharkhand lead by 723 runs.",
+  example: "event_status_info": "Day 3 - South Africa Women trail by 828 runs.",
+
+----------------------------------------------------------------
+2. INFO TAB (Match Specifications)
+----------------------------------------------------------------
+- Match
+  Blade: $matchs ($teamAShort vs $teamBShort)
+  Normalized: $match['matchs'], $match['team_a_short'], $match['team_b_short']
+  JSON Key: league_round, event_home_team, event_away_team
+- league_round shows league stage example - "league_round": "Elite, Group H",
+
+- Series / Tournament
+  Blade: $series
+  Normalized: $match['series']
+  JSON Key: league_name
+
+- Format
+  Blade: $matchType
+  Normalized: $match['match_type']
+  JSON Key: event_type
+
+- Date & Scheduled Time
+  Blade: $matchDate • $matchTime
+  Normalized: $match['match_date'], $match['match_time'], $match['start_time_ist']
+  JSON Key: event_date_start, event_date_stop, event_time (converted from UTC to Asia/Kolkata IST)
+
+- Venue & City
+  Blade: $venue ($place)
+  Normalized: $match['venue'], $match['place']
+  JSON Key: event_stadium (place is not provided by api-cricket.com)- not in all matches so you can show a 
+            not provided text
+
+- Toss Decision
+  Blade: $resolvedTossText / $toss
+  Normalized: $match['toss']
+  JSON Key: event_toss
+
+- On-Field Umpires / Third Umpire / Match Referee
+  Blade: $umpire, $thirdUmpire, $referee
+  Normalized: $match['umpire'], $match['third_umpire'], $match['referee']
+  JSON Key: Not mapped in normalizeEvent (not in standard api-cricket.com event payload)
+
+- Player of the Match
+  Blade: $manOfMatch
+  Normalized: $match['man_of_match']
+  JSON Key: event_man_of_match
+
+- Match Result
+  Blade: $result
+  Normalized: $match['result']
+  JSON Key: event_status; event status only show status if status is finshed then show result too by this key -                 "event_status_info": "Jharkhand won by 15 runs",
+
+
+----------------------------------------------------------------
+3. LIVE / SCORECARD / COMMENTARY / SQUADS TABS
+----------------------------------------------------------------
+- Active Batters (Crease)
+  Blade: $liveBatters
+  Normalized: $match['batters'] / $match['batsman']
+  JSON Key: scorecard + comments
+
+- Active Bowler
+  Blade: $liveBowlers
+  Normalized: $match['bowler']
+  JSON Key: scorecard + comments
+
+- Full Scorecard (Innings, Batting, Bowling, Extras, Fall of Wickets)
+  Blade: $scorecard
+  Normalized: $match['scorecard']
+  JSON Key: scorecard, extra, wickets
+
+- Playing XI (Home & Away Squads)
+  Blade: $playingXi
+  Normalized: $match['playing_xi'], $match['team_a_squad'], $match['team_b_squad']
+  JSON Key: lineups
+
+- Recent Balls & Ball-by-Ball Commentary
+  Blade: $recentBalls, $commentaryData
+  Normalized: $match['recent_balls'], $match['commentary']
+  JSON Key: comments
