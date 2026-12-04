@@ -105,6 +105,12 @@ class HomeLiveScores extends Component
             $finishedMatches = $formatList($finishedController->getFinishedMatches());
         }
 
+        // Never show Not Covered (is_covered = false) or skipped-series matches anywhere on the homescreen
+        $liveMatches = $apiService->filterAllowedMatches($liveMatches);
+        $upcomingMatches = $apiService->filterAllowedMatches($upcomingMatches);
+        $todayUpcomingMatches = $apiService->filterAllowedMatches($todayUpcomingMatches);
+        $finishedMatches = $apiService->filterAllowedMatches($finishedMatches);
+
         // Pagination bounds calculation
         $upcomingTotal = count($upcomingMatches);
         $upcomingTotalPages = max(1, (int) ceil($upcomingTotal / $this->perPage));
