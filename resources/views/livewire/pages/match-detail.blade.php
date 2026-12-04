@@ -13,6 +13,8 @@
         : trim((string) ($match['umpire'] ?? $matchFacts['umpires'] ?? ''));
     $refereeText = trim((string) ($match['referee'] ?? $matchFacts['referee'] ?? ''));
     $scheduledText = trim((string) ($match['start_time_ist'] ?? $match['match_date'] ?? $match['date_wise'] ?? ''));
+    $momText = trim((string) ($match['man_of_the_match'] ?? $match['mom'] ?? $matchFacts['man_of_the_match'] ?? $matchFacts['mom'] ?? ''));
+    $resultText = trim((string) ($match['result'] ?? ($isFinished ? ($match['status'] ?? '') : '')));
 
     $lastUpper = strtoupper($lastBallLabel);
     $centerBallClass = match (true) {
@@ -437,7 +439,7 @@
                 @endforelse
             </div>
 
-            <!-- Info Tab (includes Toss Result) -->
+            <!-- Info Tab (Full table with '-' fallback, Man of the Match if finished, Match Result at the end) -->
             <div x-show="activeTab === 'info'">
                 <dl class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
@@ -446,42 +448,42 @@
                     </div>
                     <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
                         <dt class="text-[11px] text-slate-500">Series</dt>
-                        <dd class="text-slate-100 mt-0.5">{{ $seriesName }}</dd>
+                        <dd class="text-slate-100 mt-0.5">{{ $seriesName !== '' ? $seriesName : '-' }}</dd>
                     </div>
                     <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
                         <dt class="text-[11px] text-slate-500">Format</dt>
-                        <dd class="text-slate-100 mt-0.5">{{ $formatLabel }}</dd>
+                        <dd class="text-slate-100 mt-0.5">{{ $formatLabel !== '' ? $formatLabel : '-' }}</dd>
                     </div>
-                    @if($tossText !== '')
+                    <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
+                        <dt class="text-[11px] text-slate-500">Toss</dt>
+                        <dd class="text-amber-300 mt-0.5">{{ $tossText !== '' ? $tossText : '-' }}</dd>
+                    </div>
+                    <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
+                        <dt class="text-[11px] text-slate-500">Date &amp; Time (IST)</dt>
+                        <dd class="text-slate-100 mt-0.5">{{ $scheduledText !== '' ? $scheduledText : '-' }}</dd>
+                    </div>
+                    <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
+                        <dt class="text-[11px] text-slate-500">Venue</dt>
+                        <dd class="text-slate-100 mt-0.5">{{ $venueText !== '' ? $venueText : '-' }}</dd>
+                    </div>
+                    <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
+                        <dt class="text-[11px] text-slate-500">Umpires</dt>
+                        <dd class="text-slate-100 mt-0.5">{{ $umpiresText !== '' ? $umpiresText : '-' }}</dd>
+                    </div>
+                    <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
+                        <dt class="text-[11px] text-slate-500">Match Referee</dt>
+                        <dd class="text-slate-100 mt-0.5">{{ $refereeText !== '' ? $refereeText : '-' }}</dd>
+                    </div>
+                    @if($isFinished)
                         <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
-                            <dt class="text-[11px] text-slate-500">Toss</dt>
-                            <dd class="text-amber-300 mt-0.5">{{ $tossText }}</dd>
+                            <dt class="text-[11px] text-slate-500">Man of the Match</dt>
+                            <dd class="text-amber-400 mt-0.5">{{ $momText !== '' ? $momText : '-' }}</dd>
                         </div>
                     @endif
-                    @if($scheduledText !== '')
-                        <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
-                            <dt class="text-[11px] text-slate-500">Date &amp; Time (IST)</dt>
-                            <dd class="text-slate-100 mt-0.5">{{ $scheduledText }}</dd>
-                        </div>
-                    @endif
-                    @if($venueText !== '')
-                        <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
-                            <dt class="text-[11px] text-slate-500">Venue</dt>
-                            <dd class="text-slate-100 mt-0.5">{{ $venueText }}</dd>
-                        </div>
-                    @endif
-                    @if($umpiresText !== '')
-                        <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
-                            <dt class="text-[11px] text-slate-500">Umpires</dt>
-                            <dd class="text-slate-100 mt-0.5">{{ $umpiresText }}</dd>
-                        </div>
-                    @endif
-                    @if($refereeText !== '')
-                        <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
-                            <dt class="text-[11px] text-slate-500">Match Referee</dt>
-                            <dd class="text-slate-100 mt-0.5">{{ $refereeText }}</dd>
-                        </div>
-                    @endif
+                    <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70 sm:col-span-2">
+                        <dt class="text-[11px] text-slate-500">Match Result</dt>
+                        <dd class="text-emerald-400 mt-0.5">{{ $resultText !== '' ? $resultText : '-' }}</dd>
+                    </div>
                 </dl>
             </div>
 
