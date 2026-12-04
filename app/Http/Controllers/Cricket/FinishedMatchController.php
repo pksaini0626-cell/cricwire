@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CompletedMatchScorecard;
 use App\Models\FinishedMatch;
 use App\Models\ManagedMatch;
+use App\Services\Cricket\ApiCricketService;
 use App\Services\Cricket\CricketLiveApiService;
 use App\Services\Cricket\MatchStateNormalizer;
 use Illuminate\Http\JsonResponse;
@@ -64,6 +65,11 @@ class FinishedMatchController extends Controller
                 : $existing->match_json;
 
             if (is_array($stored) && !empty($stored)) {
+                if (config('services.cricketapi.provider') === 'api-cricket.com') {
+                    $stored['commentary_available'] = false;
+                    $stored['live_polling_disabled'] = true;
+                    return $stored;
+                }
                 $apiService = app(CricketLiveApiService::class);
                 $hydrated = $this->hydrateMissingMatchFacts($matchKey, $stored, $apiService, $contextMatch);
                 if ($hydrated['changed']) {

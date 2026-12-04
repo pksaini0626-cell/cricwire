@@ -41,8 +41,8 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->widgets([
+                \App\Filament\Widgets\ApiQuotaStatsWidget::class,
                 \App\Filament\Widgets\LiveTrafficStatsWidget::class,
-                \App\Filament\Widgets\ApiQuotaOverviewWidget::class,
                 Widgets\AccountWidget::class,
                 Widgets\FilamentInfoWidget::class,
             ])

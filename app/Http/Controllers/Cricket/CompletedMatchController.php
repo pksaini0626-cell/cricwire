@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Cricket;
 use App\Helpers\CricketMatchFormatter;
 use App\Http\Controllers\Controller;
 use App\Models\FinishedMatch;
+use App\Services\Cricket\ApiCricketService;
 use App\Services\Cricket\CricketLiveApiService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
@@ -62,6 +63,27 @@ class CompletedMatchController extends Controller
 
             if (is_array($storedPayload) && !empty($storedPayload)) {
                 return $storedPayload;
+            }
+        }
+
+        if (config('services.cricketapi.provider') === 'api-cricket.com') {
+            $event = app(ApiCricketService::class)->getSingleEvent($matchKey);
+            if (!empty($event)) {
+                $event['commentary_available'] = false;
+                $event['commentary'] = [];
+                $event['live_polling_disabled'] = true;
+                FinishedMatch::updateOrCreate(
+                    ['match_id' => $matchKey],
+                    [
+                        'series_name' => $event['series_name'] ?? '',
+                        'team_a' => $event['team_a'] ?? '',
+                        'team_b' => $event['team_b'] ?? '',
+                        'result' => $event['result'] ?? '',
+                        'match_data' => $event,
+                        'match_json' => $event,
+                    ]
+                );
+                return $event;
             }
         }
 

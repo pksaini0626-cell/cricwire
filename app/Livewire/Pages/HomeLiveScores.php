@@ -88,10 +88,22 @@ class HomeLiveScores extends Component
             $items
         ));
 
-        $liveMatches = $apiService->enrichMatchesWithTossState($formatList($liveController->getLiveMatches()), false);
-        $upcomingMatches = $formatList($upcomingController->getUpcomingMatches());
-        $todayUpcomingMatches = $apiService->enrichMatchesWithTossState($formatList($apiService->filterTodayUpcomingMatches($upcomingMatches)), false);
-        $finishedMatches = $formatList($finishedController->getFinishedMatches());
+        if (config('services.cricketapi.provider') === 'api-cricket.com') {
+            $apiCricket = app(\App\Services\Cricket\ApiCricketService::class);
+            $liveMatches = $formatList($apiCricket->getLiveScores());
+            $events = $apiCricket->getEvents(
+                now('Asia/Kolkata')->subDays(2)->format('Y-m-d'),
+                now('Asia/Kolkata')->addDays(4)->format('Y-m-d')
+            );
+            $upcomingMatches = $formatList($events['upcoming'] ?? []);
+            $todayUpcomingMatches = $formatList($apiService->filterTodayUpcomingMatches($upcomingMatches));
+            $finishedMatches = $formatList($events['recent'] ?? []);
+        } else {
+            $liveMatches = $apiService->enrichMatchesWithTossState($formatList($liveController->getLiveMatches()), false);
+            $upcomingMatches = $formatList($upcomingController->getUpcomingMatches());
+            $todayUpcomingMatches = $apiService->enrichMatchesWithTossState($formatList($apiService->filterTodayUpcomingMatches($upcomingMatches)), false);
+            $finishedMatches = $formatList($finishedController->getFinishedMatches());
+        }
 
         // Pagination bounds calculation
         $upcomingTotal = count($upcomingMatches);

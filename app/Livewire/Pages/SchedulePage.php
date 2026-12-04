@@ -47,10 +47,19 @@ class SchedulePage extends Component
 
     public function render(RapidApiCricketService $rapidService, CricketLiveApiService $apiService)
     {
-        // Direct Fast Real-Time Live Cricket Data backed by Cache
-        $homeData = $apiService->getFastHomeData();
-        $rawUpcoming = $homeData['upcoming'] ?? [];
-        $rawRecent = $homeData['recent'] ?? $homeData['finished'] ?? [];
+        if (config('services.cricketapi.provider') === 'api-cricket.com') {
+            $events = app(\App\Services\Cricket\ApiCricketService::class)->getEvents(
+                now('Asia/Kolkata')->subDays(2)->format('Y-m-d'),
+                now('Asia/Kolkata')->addDays(4)->format('Y-m-d')
+            );
+            $rawUpcoming = $events['upcoming'] ?? [];
+            $rawRecent = $events['recent'] ?? [];
+        } else {
+            // Direct Fast Real-Time Live Cricket Data backed by Cache
+            $homeData = $apiService->getFastHomeData();
+            $rawUpcoming = $homeData['upcoming'] ?? [];
+            $rawRecent = $homeData['recent'] ?? $homeData['finished'] ?? [];
+        }
 
         // Fallback to RapidApi or upstream if empty
         if (empty($rawUpcoming) && empty($rawRecent)) {

@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Http\Controllers\Cricket\SessionController;
 use App\Models\ManagedMatch;
 use App\Models\SkippedSeries;
+use App\Services\Cricket\ApiCricketService;
 use App\Services\Cricket\CricketLiveApiService;
 use App\Support\LiveEngineConfig;
 use Illuminate\Console\Command;
@@ -47,6 +48,12 @@ class CricketRedisWorker extends Command
                 if (!LiveEngineConfig::isEnabled()) {
                     $this->line('[' . now()->toDateTimeString() . '] Live engine disabled via Admin settings. Sleeping 10s...');
                     sleep(10);
+                    continue;
+                }
+
+                if (config('services.cricketapi.provider') === 'api-cricket.com') {
+                    $sleepSec = $this->runApiCricketCycle(app(ApiCricketService::class));
+                    sleep($sleepSec);
                     continue;
                 }
 
@@ -293,5 +300,112 @@ class CricketRedisWorker extends Command
                 sleep(5);
             }
         }
+    }
+
+    /**
+     * Primary api-cricket.com sync cycle:
+     * - Enforces daily quota (< 7600 / 8000)
+     * - 5-second live polling when >= 1 non-skipped live match exists
+     * - Zero-call smart sleep until next non-skipped match start time (minus 30m) when 0 non-skipped live matches exist
+     */
+    protected function runApiCricketCycle(ApiCricketService $apiCricket): int
+    {
+        $telemetry = ApiCricketService::getQuotaTelemetry();
+        if (($telemetry['used_today'] ?? 0) >= 7600) {
+            $this->warn('[' . now('Asia/Kolkata')->toDateTimeString() . "] api-cricket.com soft quota reached ({$telemetry['used_today']}/8000). Sleeping 60s...");
+            Log::warning("CricketRedisWorker: api-cricket.com soft quota reached ({$telemetry['used_today']}/8000).");
+            return 60;
+        }
+
+        $liveMatches = $apiCricket->getLiveScores(true);
+        $coveredLiveMatches = $apiCricket->filterAllowedMatches($liveMatches);
+
+        if (count($coveredLiveMatches) === 0) {
+            $sleepSec = $apiCricket->getSecondsUntilNextActiveMatch();
+            $nextMatch = ManagedMatch::where('is_covered', true)
+                ->whereNotNull('start_time_ist')
+                ->where('start_time_ist', '>=', now('Asia/Kolkata')->subMinutes(15))
+                ->orderBy('start_time_ist', 'asc')
+                ->first();
+            $nextTimeStr = $nextMatch?->start_time_ist
+                ? \Carbon\Carbon::parse($nextMatch->start_time_ist, 'Asia/Kolkata')->format('Y-m-d H:i')
+                : 'TBD';
+
+            $msg = "No non-skipped live matches active. Next match at {$nextTimeStr} IST — sleeping {$sleepSec}s (0 API calls)...";
+            $this->line('[' . now('Asia/Kolkata')->toDateTimeString() . '] ' . $msg);
+            Log::info('CricketRedisWorker: ' . $msg);
+
+            return $sleepSec;
+        }
+
+        // Merge odds for watched live T20/ODI/International matches
+        if (LiveEngineConfig::isMarketRatesEnabled()) {
+            foreach ($coveredLiveMatches as $match) {
+                $eventKey = (string) ($match['match_id'] ?? '');
+                $format = strtoupper((string) ($match['format'] ?? ''));
+                if ($eventKey === '' || !in_array($format, ['T20', 'ODI', 'TEST', 'T10'], true)) {
+                    continue;
+                }
+                if (!Cache::has("cricket:match_watched:{$eventKey}")) {
+                    continue;
+                }
+
+                $odds = $apiCricket->getMatchOdds($eventKey);
+                if (!empty($odds)) {
+                    $favTeam = ($odds['fav_side'] ?? '') === 'Home'
+                        ? ($match['team_a_short'] ?? $match['team_a'] ?? '')
+                        : ($match['team_b_short'] ?? $match['team_b'] ?? '');
+
+                    $match['fav_team'] = $favTeam;
+                    $match['min_rate'] = $odds['min_rate'];
+                    $match['max_rate'] = $odds['max_rate'];
+                    $match['home_decimal'] = $odds['home_decimal'];
+                    $match['away_decimal'] = $odds['away_decimal'];
+                    $match['draw_decimal'] = $odds['draw_decimal'];
+                    $match['bookmakers'] = $odds['bookmakers'];
+
+                    try {
+                        \Illuminate\Support\Facades\Redis::setex(
+                            "cricket:redis:match:{$eventKey}",
+                            30,
+                            json_encode($match, JSON_UNESCAPED_UNICODE)
+                        );
+                    } catch (\Throwable $e) {
+                        // Ignore Redis write error
+                    }
+                }
+            }
+        }
+
+        // Sync getEvents() every 5 minutes
+        if (Cache::add('cricket:apicricket:events_sync_5m', 1, 300)) {
+            $dateStart = now('Asia/Kolkata')->subDays(2)->format('Y-m-d');
+            $dateStop = now('Asia/Kolkata')->addDays(4)->format('Y-m-d');
+            $events = $apiCricket->getEvents($dateStart, $dateStop);
+
+            foreach ($events['all'] ?? [] as $ev) {
+                $matchId = (string) ($ev['match_id'] ?? '');
+                if ($matchId === '') {
+                    continue;
+                }
+                try {
+                    ManagedMatch::updateOrCreate(
+                        ['match_id' => $matchId],
+                        [
+                            'series_id' => $ev['series_id'] ?? '',
+                            'series_name' => $ev['series_name'] ?? '',
+                            'team_a' => $ev['team_a'] ?? '',
+                            'team_b' => $ev['team_b'] ?? '',
+                            'match_type' => $ev['format'] ?? 'T20',
+                            'lifecycle_stage' => strtolower((string) ($ev['match_status'] ?? 'upcoming')),
+                        ]
+                    );
+                } catch (\Throwable $e) {
+                    // Ignore individual DB sync errors
+                }
+            }
+        }
+
+        return 5;
     }
 }
