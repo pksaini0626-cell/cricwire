@@ -264,13 +264,14 @@
                                     wire:navigate 
                                     class="bg-slate-900/90 border border-slate-800 hover:border-amber-500/40 rounded-2xl overflow-hidden transition-all duration-200 group flex flex-col shadow-lg"
                                 >
-                                    @if($article->featured_image)
+                                    @if(!empty($article->featured_image_url))
                                         <div class="aspect-video w-full overflow-hidden bg-slate-950">
                                             <img 
                                                 src="{{ $article->featured_image_url }}" 
                                                 alt="{{ $article->title }}" 
                                                 class="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                                                 loading="lazy"
+                                                onerror="this.onerror=null; this.style.display='none';"
                                             />
                                         </div>
                                     @endif
@@ -358,7 +359,7 @@
                                             <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 hover:border-slate-700 transition flex items-center space-x-3">
                                                 <div class="w-10 h-10 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0 overflow-hidden">
                                                     @if(!empty($player['image_url']))
-                                                        <img src="{{ $player['image_url'] }}" alt="{{ $player['name'] }}" class="w-full h-full object-cover" loading="lazy" />
+                                                        <img src="{{ $player['image_url'] }}" alt="{{ $player['name'] }}" class="w-full h-full object-cover" loading="lazy" onerror="this.onerror=null; this.style.display='none';" />
                                                     @else
                                                         <span class="text-xs font-black text-amber-400 font-mono">
                                                             {{ strtoupper(substr($player['name'] ?? 'P', 0, 2)) }}
@@ -457,9 +458,9 @@
                                     wire:navigate 
                                     class="flex gap-3 group items-center"
                                 >
-                                    @if($art->featured_image)
+                                    @if(!empty($art->featured_image_url))
                                         <div class="w-14 h-14 rounded-xl overflow-hidden bg-slate-950 shrink-0">
-                                            <img src="{{ $art->featured_image_url }}" alt="{{ $art->title }}" class="w-full h-full object-cover group-hover:scale-105 transition" loading="lazy" />
+                                            <img src="{{ $art->featured_image_url }}" alt="{{ $art->title }}" class="w-full h-full object-cover group-hover:scale-105 transition" loading="lazy" onerror="this.onerror=null; this.style.display='none';" />
                                         </div>
                                     @endif
                                     <div class="min-w-0 flex-1">

@@ -138,10 +138,15 @@
                                                 <!-- Team A -->
                                                 <div class="col-span-5 flex items-center space-x-3">
                                                     <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-full overflow-hidden bg-slate-950 border border-slate-700/80 flex items-center justify-center shrink-0 shadow">
-                                                        <img src="{{ $teamAFlag }}" 
-                                                             alt="{{ $teamA }}" 
-                                                             class="w-full h-full object-cover" 
-                                                             onerror="this.src='{{ asset('images/default-team.png') }}'" />
+                                                        @if(!empty($teamAFlag) && !str_contains($teamAFlag, 'default-team.png'))
+                                                            <img src="{{ $teamAFlag }}" 
+                                                                 alt="{{ $teamA }}" 
+                                                                 class="w-full h-full object-cover" 
+                                                                 onerror="this.onerror=null; this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                                                            <span style="display:none" class="text-xs font-black text-amber-400 font-mono">{{ strtoupper(substr($teamAShort, 0, 3)) }}</span>
+                                                        @else
+                                                            <span class="text-xs font-black text-amber-400 font-mono">{{ strtoupper(substr($teamAShort, 0, 3)) }}</span>
+                                                        @endif
                                                     </div>
                                                     <div class="min-w-0">
                                                         <h3 class="text-sm sm:text-base font-extrabold text-white group-hover:text-amber-400 transition truncate">
@@ -181,10 +186,15 @@
                                                         @endif
                                                     </div>
                                                     <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-full overflow-hidden bg-slate-950 border border-slate-700/80 flex items-center justify-center shrink-0 shadow">
-                                                        <img src="{{ $teamBFlag }}" 
-                                                             alt="{{ $teamB }}" 
-                                                             class="w-full h-full object-cover" 
-                                                             onerror="this.src='{{ asset('images/default-team.png') }}'" />
+                                                        @if(!empty($teamBFlag) && !str_contains($teamBFlag, 'default-team.png'))
+                                                            <img src="{{ $teamBFlag }}" 
+                                                                 alt="{{ $teamB }}" 
+                                                                 class="w-full h-full object-cover" 
+                                                                 onerror="this.onerror=null; this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                                                            <span style="display:none" class="text-xs font-black text-cyan-400 font-mono">{{ strtoupper(substr($teamBShort, 0, 3)) }}</span>
+                                                        @else
+                                                            <span class="text-xs font-black text-cyan-400 font-mono">{{ strtoupper(substr($teamBShort, 0, 3)) }}</span>
+                                                        @endif
                                                     </div>
                                                 </div>
 

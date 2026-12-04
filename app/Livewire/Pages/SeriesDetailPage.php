@@ -125,6 +125,8 @@ class SeriesDetailPage extends Component
             'squads' => $squads,
             'seriesNews' => $seriesNews,
             'sidebarAd' => $sidebarAd,
+        ])->layout('components.layouts.app', [
+            'title' => ($series['series_name'] ?? 'Cricket Series') . ' — Schedule, Points Table & Squads | Cricwire',
         ]);
     }
 }

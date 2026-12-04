@@ -1674,9 +1674,13 @@
                         </div>
                         <div class="cricket-card-body">
                             @php
-                                $totalV = ($activePoll->votes_a ?? 0) + ($activePoll->votes_b ?? 0) + ($activePoll->votes_c ?? 0);
-                                $pA = $totalV > 0 ? round((($activePoll->votes_a ?? 0) / $totalV) * 100) : 50;
-                                $pB = $totalV > 0 ? round((($activePoll->votes_b ?? 0) / $totalV) * 100) : 50;
+                                $votesA = (int) ($activePoll->votes_a ?? 0);
+                                $votesB = (int) ($activePoll->votes_b ?? 0);
+                                $votesC = !empty($activePoll->option_c) ? (int) ($activePoll->votes_c ?? 0) : 0;
+                                $totalV = $votesA + $votesB + $votesC;
+                                $pA = $totalV > 0 ? (int) round(($votesA / $totalV) * 100) : 50;
+                                $pB = $totalV > 0 ? (!empty($activePoll->option_c) ? (int) round(($votesB / $totalV) * 100) : max(0, 100 - $pA)) : 50;
+                                $pC = !empty($activePoll->option_c) && $totalV > 0 ? max(0, 100 - $pA - $pB) : 0;
                             @endphp
                             <p class="text-xs text-[#F8FAFC] font-medium mb-3 leading-relaxed">{{ $activePoll->question }}</p>
                             <div class="space-y-2">
@@ -1688,6 +1692,12 @@
                                     <span class="truncate text-[#F8FAFC]">{{ $activePoll->option_b }}</span>
                                     <span class="text-cyan-400 font-mono font-bold text-xs shrink-0 ml-2">{{ $pB }}%</span>
                                 </a>
+                                @if(!empty($activePoll->option_c))
+                                    <a href="{{ route('polls') }}" wire:navigate class="w-full text-left text-xs bg-[#0D1422] hover:bg-[#172337] px-3 py-2.5 rounded-lg border border-[#253248] transition flex justify-between items-center group">
+                                        <span class="truncate text-[#F8FAFC]">{{ $activePoll->option_c }}</span>
+                                        <span class="text-emerald-400 font-mono font-bold text-xs shrink-0 ml-2">{{ $pC }}%</span>
+                                    </a>
+                                @endif
                             </div>
                         </div>
                     </section>

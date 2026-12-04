@@ -556,8 +556,8 @@
 
                     <!-- Status text right below -->
                     <div class="text-[11px] sm:text-xs font-bold text-amber-400 mt-1.5 text-center truncate max-w-full px-2">
-                        <span x-show="showLiveTossBanner && !live.need_run_ball" @if(!($showTossBanner && !$hasFirstBallStarted && empty($needRunBall))) x-cloak @endif x-text="live.toss_text || @js($resolvedTossText)">{{ $resolvedTossText }}</span>
-                        <span x-show="!showLiveTossBanner || live.need_run_ball" @if($showTossBanner && !$hasFirstBallStarted && empty($needRunBall)) x-cloak @endif x-text="live.need_run_ball || live.statusText || '{{ $needRunBall ?: 'Ball in Progress' }}'">{{ $needRunBall ?: 'Ball in Progress' }}</span>
+                        <span x-show="live.show_toss_banner && !isFinished && ['pending', 'delayed', 'decided'].includes(live.toss_status) && !live.need_run_ball" @if(!($showTossBanner && !$hasFirstBallStarted && empty($needRunBall))) x-cloak @endif x-text="live.toss_text || @js($resolvedTossText)">{{ $resolvedTossText }}</span>
+                        <span x-show="!(live.show_toss_banner && !isFinished && ['pending', 'delayed', 'decided'].includes(live.toss_status)) || live.need_run_ball" @if($showTossBanner && !$hasFirstBallStarted && empty($needRunBall)) x-cloak @endif x-text="live.need_run_ball || live.statusText || '{{ $needRunBall ?: 'Ball in Progress' }}'">{{ $needRunBall ?: 'Ball in Progress' }}</span>
                     </div>
 
                     <!-- Dynamic Toss Status Pill/Banner inside Live Feed Hero Box (pre-first-ball) -->
@@ -565,7 +565,7 @@
                         $ssrShowLiveTossPill = $showTossBanner && !$isFinished && !$hasFirstBallStarted && in_array($tossStatus, ['pending', 'delayed', 'decided'], true);
                     @endphp
                     <div
-                        x-show="showLiveTossBanner"
+                        x-show="live.show_toss_banner && !isFinished && ['pending', 'delayed', 'decided'].includes(live.toss_status)"
                         @if(!$ssrShowLiveTossPill) x-cloak @endif
                         class="mt-2 flex justify-center w-full px-2"
                     >
@@ -1340,7 +1340,9 @@
                                 @endif
                             </h3>
                             <div class="text-right">
-                                <span class="text-[11px] sm:text-xs text-slate-300 font-mono font-bold">{{ $inOver }} Overs</span>
+                                @if(!empty($inOver) && (float) $inOver > 0)
+                                    <span class="text-[11px] sm:text-xs text-slate-300 font-mono font-bold">{{ $inOver }} Overs</span>
+                                @endif
                                 @if(!empty($inExtras))
                                     @php
                                         $extrasText = '';
@@ -1356,6 +1358,7 @@
                                         } else {
                                             $extrasText = (string) $inExtras;
                                         }
+                                        $extrasText = trim((string) preg_replace('/^extras\s*:\s*/i', '', $extrasText));
                                     @endphp
                                     @if($extrasText !== '' && $extrasText !== '0')
                                         <span class="block text-[10px] text-slate-400">Extras: {{ $extrasText }}</span>
@@ -1653,7 +1656,7 @@
                                         <img src="{{ is_array($player) ? ($player['image'] ?? $player['photo'] ?? asset('images/default-avatar.png')) : asset('images/default-avatar.png') }}" 
                                              alt="{{ is_array($player) ? ($player['name'] ?? 'Player') : $player }}" 
                                              class="w-full h-full object-cover" 
-                                             onerror="this.src='{{ asset('images/default-avatar.png') }}'">
+                                             onerror="this.onerror=null; this.style.display='none';">
                                     </div>
                                     <div class="min-w-0">
                                         <div class="flex items-center space-x-1.5 flex-wrap">
@@ -1707,7 +1710,7 @@
                                         <img src="{{ is_array($player) ? ($player['image'] ?? $player['photo'] ?? asset('images/default-avatar.png')) : asset('images/default-avatar.png') }}" 
                                              alt="{{ is_array($player) ? ($player['name'] ?? 'Player') : $player }}" 
                                              class="w-full h-full object-cover" 
-                                             onerror="this.src='{{ asset('images/default-avatar.png') }}'">
+                                             onerror="this.onerror=null; this.style.display='none';">
                                     </div>
                                 </div>
                             @empty
@@ -1729,7 +1732,7 @@
                                 @foreach($teamAImpact as $player)
                                     <div class="flex items-center space-x-2.5">
                                         <div class="w-8 h-8 rounded-full overflow-hidden bg-slate-950 border border-slate-800 shrink-0">
-                                            <img src="{{ $player['image'] ?? asset('images/default-avatar.png') }}" class="w-full h-full object-cover" onerror="this.src='{{ asset('images/default-avatar.png') }}'">
+                                            <img src="{{ $player['image'] ?? asset('images/default-avatar.png') }}" class="w-full h-full object-cover" onerror="this.onerror=null; this.style.display='none';">
                                         </div>
                                         <div class="min-w-0">
                                             <span class="font-bold text-white text-xs block truncate">{{ $player['name'] ?? 'Player' }}</span>
@@ -1746,7 +1749,7 @@
                                             <span class="text-[10px] text-slate-400 block truncate">{{ $player['play_role'] ?? 'Substitute' }}</span>
                                         </div>
                                         <div class="w-8 h-8 rounded-full overflow-hidden bg-slate-950 border border-slate-800 shrink-0">
-                                            <img src="{{ $player['image'] ?? asset('images/default-avatar.png') }}" class="w-full h-full object-cover" onerror="this.src='{{ asset('images/default-avatar.png') }}'">
+                                            <img src="{{ $player['image'] ?? asset('images/default-avatar.png') }}" class="w-full h-full object-cover" onerror="this.onerror=null; this.style.display='none';">
                                         </div>
                                     </div>
                                 @endforeach

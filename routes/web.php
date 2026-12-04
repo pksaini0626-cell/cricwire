@@ -93,9 +93,9 @@ Route::get('/more', App\Livewire\Pages\MorePage::class)->name('more');
 Route::get('/profile', fn () => redirect()->route('more', [], 301))->name('profile');
 
 // Legal & Informational Pages
-Route::view('/privacy-policy', 'legal.privacy')->name('privacy.policy');
-Route::view('/terms-and-conditions', 'legal.terms')->name('terms');
-Route::view('/about-us', 'legal.about')->name('about');
+Route::view('/privacy-policy', 'legal.privacy', ['title' => 'Privacy Policy & Disclaimers | Cricwire'])->name('privacy.policy');
+Route::view('/terms-and-conditions', 'legal.terms', ['title' => 'Terms and Conditions | Cricwire'])->name('terms');
+Route::view('/about-us', 'legal.about', ['title' => 'About Cricwire | Cricwire'])->name('about');
 // Backward compatibility route alias
 Route::get('/privacy', fn () => redirect()->route('privacy.policy', [], 301))->name('privacy');
 

@@ -392,7 +392,9 @@ class MorePage extends Component
             'searchResults' => $searchResults,
             'promptedPlayer' => $promptedPlayer,
             'promptedRelation' => $promptedRelation,
-        ])->layout('components.layouts.app');
+        ])->layout('components.layouts.app', [
+            'title' => 'Player Hub, CricGems & Settings | Cricwire',
+        ]);
     }
 
     /**

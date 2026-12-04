@@ -54,6 +54,8 @@ class SeriesListPage extends Component
             'upcomingCount' => $upcomingCount,
             'totalCount' => $totalCount,
             'sidebarAd' => $sidebarAd,
+        ])->layout('components.layouts.app', [
+            'title' => 'Cricket Series & Tournaments 2026 | Cricwire',
         ]);
     }
 }
