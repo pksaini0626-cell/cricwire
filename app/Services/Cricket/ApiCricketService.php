@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Str;
 
 class ApiCricketService
 {
@@ -956,6 +957,109 @@ class ApiCricketService
         }
 
         return 1800;
+    }
+
+    /**
+     * Sync fresh api-cricket.com series & matches into SkippedSeries and ManagedMatch.
+     */
+    public function syncMatchCatalog(): array
+    {
+        $live = $this->getLiveScores(true);
+        $dateStart = now('Asia/Kolkata')->subDay()->format('Y-m-d');
+        $dateStop = now('Asia/Kolkata')->addDays(7)->format('Y-m-d');
+        $events = $this->getEvents($dateStart, $dateStop);
+
+        $merged = [];
+        foreach (array_merge($live, $events['all'] ?? []) as $item) {
+            $id = (string) ($item['match_id'] ?? '');
+            if ($id !== '') {
+                $merged[$id] = $item;
+            }
+        }
+
+        $seriesGroups = [];
+        $syncedMatches = 0;
+
+        foreach ($merged as $match) {
+            $seriesName = trim((string) ($match['series_name'] ?? ''));
+            $seriesId = trim((string) ($match['series_id'] ?? ''));
+            if ($seriesName !== '') {
+                $slug = Str::slug($seriesName);
+                if (!isset($seriesGroups[$slug])) {
+                    $seriesGroups[$slug] = [
+                        'series_name' => $seriesName,
+                        'series_id' => $seriesId,
+                        'live' => 0,
+                        'upcoming' => 0,
+                        'recent' => 0,
+                    ];
+                }
+                if ($seriesId !== '' && $seriesGroups[$slug]['series_id'] === '') {
+                    $seriesGroups[$slug]['series_id'] = $seriesId;
+                }
+                $status = $match['match_status'] ?? 'Upcoming';
+                if ($status === 'Live') {
+                    $seriesGroups[$slug]['live']++;
+                } elseif ($status === 'Finished') {
+                    $seriesGroups[$slug]['recent']++;
+                } else {
+                    $seriesGroups[$slug]['upcoming']++;
+                }
+            }
+
+            try {
+                $startTimeIst = !empty($match['start_time_ist'])
+                    ? Carbon::parse($match['start_time_ist'])->setTimezone('Asia/Kolkata')
+                    : null;
+
+                ManagedMatch::updateOrCreate(
+                    ['match_id' => (string) $match['match_id']],
+                    [
+                        'series_id' => $seriesId,
+                        'series_name' => $seriesName,
+                        'team_a' => $match['team_a'] ?? '',
+                        'team_b' => $match['team_b'] ?? '',
+                        'format' => $match['format'] ?? 'T20',
+                        'match_type' => $match['format'] ?? 'T20',
+                        'state' => $match['match_status'] ?? 'Upcoming',
+                        'lifecycle_stage' => strtolower((string) ($match['match_status'] ?? 'upcoming')),
+                        'start_time_ist' => $startTimeIst,
+                    ]
+                );
+                $syncedMatches++;
+            } catch (\Throwable $e) {
+                Log::warning('syncMatchCatalog ManagedMatch error: ' . $e->getMessage());
+            }
+        }
+
+        $syncedSeries = 0;
+        foreach ($seriesGroups as $slug => $group) {
+            try {
+                $record = SkippedSeries::firstOrCreate(
+                    ['series_slug' => $slug],
+                    [
+                        'series_name' => $group['series_name'],
+                        'series_id' => $group['series_id'],
+                        'is_skipped' => false,
+                    ]
+                );
+                $record->update([
+                    'series_name' => $group['series_name'],
+                    'series_id' => $group['series_id'] ?: $record->series_id,
+                    'live_matches_count' => $group['live'],
+                    'upcoming_matches_count' => $group['upcoming'],
+                    'recent_matches_count' => $group['recent'],
+                ]);
+                $syncedSeries++;
+            } catch (\Throwable $e) {
+                Log::warning('syncMatchCatalog SkippedSeries error: ' . $e->getMessage());
+            }
+        }
+
+        return [
+            'series_synced' => $syncedSeries,
+            'matches_synced' => $syncedMatches,
+        ];
     }
 
     /**
