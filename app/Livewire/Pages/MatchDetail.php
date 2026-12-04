@@ -22,11 +22,6 @@ class MatchDetail extends Component
     public bool $isCompleted = false;
     public array $recentBalls = [];
 
-    /**
-     * Mount component supporting both:
-     * 1. SEO route: /match-detail/{seriesSlug}/{tab}/{matchSlug}
-     * 2. Legacy route: /live-cricket-score/{matchId}/{tab?}
-     */
     public function mount(
         string|int|null $matchId = null,
         ?string $tab = 'live-line',
@@ -43,9 +38,12 @@ class MatchDetail extends Component
 
         $this->matchId = $resolved ?? $matchId ?? 1;
 
-        $requestedTab = CricketUrlService::normalizeTab($tab);
-        if (!in_array($requestedTab, ['commentary', 'info', 'scorecard'], true)) {
-            $requestedTab = 'scorecard';
+        $requestedTab = strtolower(trim((string) $tab));
+        if (!in_array($requestedTab, ['commentary', 'info', 'scorecard', 'pointstable'], true)) {
+            $requestedTab = CricketUrlService::normalizeTab($tab);
+            if (!in_array($requestedTab, ['commentary', 'info', 'scorecard', 'pointstable'], true)) {
+                $requestedTab = 'scorecard';
+            }
         }
         $this->tab = $requestedTab;
 
@@ -58,8 +56,8 @@ class MatchDetail extends Component
 
     public function setTab(string $tab): void
     {
-        $cleanTab = CricketUrlService::normalizeTab($tab);
-        if (!in_array($cleanTab, ['commentary', 'info', 'scorecard'], true)) {
+        $cleanTab = strtolower(trim($tab));
+        if (!in_array($cleanTab, ['commentary', 'info', 'scorecard', 'pointstable'], true)) {
             $cleanTab = 'scorecard';
         }
         $this->tab = $cleanTab;
@@ -81,10 +79,11 @@ class MatchDetail extends Component
             abort(404, 'Match not found or coverage skipped.');
         }
 
-        $payload = $this->loadPayload($apiService);
-        $match = $payload;
+        $match = $this->loadPayload($apiService);
 
-        // Status detection
+        // Live detection: event_live === "1" ALWAYS means the match is currently live
+        $isEventLive = (string) ($match['event_live'] ?? '0') === '1' || ($match['is_live'] ?? false) === true;
+
         $state = strtolower((string) ($match['state'] ?? $match['status'] ?? $match['match_status'] ?? ''));
         $result = trim((string) ($match['result'] ?? ''));
         $completedKeywords = ['finished', 'complete', 'completed', 'won', 'abandoned', 'no result', 'draw', 'tie'];
@@ -108,13 +107,16 @@ class MatchDetail extends Component
         }
 
         $completion = CricketLiveApiService::detectMatchCompletion($match, $match['scorecard'] ?? []);
-        $this->isCompleted = $isCompletedStatus
-            || $isCompletedResult
-            || !empty($completion['is_completed'])
-            || CompletedMatchController::isFinishedMatch($match)
-            || $apiService->isFinishedMatch($this->matchId);
+        if ($isEventLive) {
+            $this->isCompleted = false;
+        } else {
+            $this->isCompleted = $isCompletedStatus
+                || $isCompletedResult
+                || !empty($completion['is_completed'])
+                || CompletedMatchController::isFinishedMatch($match)
+                || $apiService->isFinishedMatch($this->matchId);
+        }
 
-        // Merge archived finished match data if completed
         $scorecardData = is_array($match['scorecard'] ?? null) ? $match['scorecard'] : [];
         $commentaryData = is_array($match['commentary'] ?? null) ? $match['commentary'] : [];
         $matchFacts = is_array($match['facts'] ?? null) ? $match['facts'] : [];
@@ -174,33 +176,57 @@ class MatchDetail extends Component
 
         $tossState = $apiService->resolveTossDisplayState($match, $matchFacts);
 
-        // Extract live batters & bowlers safely
-        $liveBatters = is_array($match['batters'] ?? $match['live_batters'] ?? $match['batsman'] ?? null)
-            ? ($match['batters'] ?? $match['live_batters'] ?? $match['batsman'])
-            : [];
-
-        $rawBowlers = $match['bowler'] ?? $match['live_bowlers'] ?? $match['live_bowler'] ?? [];
-        $liveBowlers = [];
-        if (is_array($rawBowlers)) {
-            if (isset($rawBowlers['name'])) {
-                $rawBowlers = [$rawBowlers];
-            }
-            foreach ($rawBowlers as $idx => $b) {
-                if (is_array($b) && !empty($b['name']) && $b['name'] !== '-') {
-                    $liveBowlers[] = [
-                        'name' => trim((string) $b['name']),
-                        'overs' => CricketMatchFormatter::normalizeOvers($b['overs'] ?? $b['over'] ?? '0.0'),
-                        'maidens' => (int) ($b['maidens'] ?? $b['maiden'] ?? 0),
-                        'runs' => (int) ($b['runs'] ?? $b['run'] ?? 0),
-                        'wickets' => (int) ($b['wickets'] ?? $b['wicket'] ?? 0),
-                        'economy' => (string) ($b['economy'] ?? '0.00'),
-                        'is_current' => $idx === 0,
-                    ];
+        // Live batters (support both 'name' and 'player')
+        $rawBatters = $match['batters'] ?? $match['live_batters'] ?? $match['batsman'] ?? [];
+        $liveBatters = [];
+        if (is_array($rawBatters)) {
+            foreach ($rawBatters as $b) {
+                if (!is_array($b)) {
+                    continue;
                 }
+                $bName = trim((string) ($b['name'] ?? $b['player'] ?? $b['batsman'] ?? $b['batsman_name'] ?? ''));
+                if ($bName === '' || $bName === '-') {
+                    continue;
+                }
+                $liveBatters[] = [
+                    'name' => $bName,
+                    'runs' => (int) ($b['runs'] ?? $b['run'] ?? $b['r'] ?? 0),
+                    'balls' => (int) ($b['balls'] ?? $b['ball'] ?? $b['b'] ?? 0),
+                    'fours' => (int) ($b['fours'] ?? $b['4s'] ?? 0),
+                    'sixes' => (int) ($b['sixes'] ?? $b['6s'] ?? 0),
+                    'strike_rate' => (string) ($b['strike_rate'] ?? $b['sr'] ?? '0.00'),
+                ];
             }
         }
 
-        // Extract recent balls
+        // Live bowlers (support both 'name' and 'player')
+        $rawBowlers = $match['bowler'] ?? $match['live_bowlers'] ?? $match['live_bowler'] ?? [];
+        $liveBowlers = [];
+        if (is_array($rawBowlers)) {
+            if (isset($rawBowlers['name']) || isset($rawBowlers['player'])) {
+                $rawBowlers = [$rawBowlers];
+            }
+            foreach ($rawBowlers as $idx => $b) {
+                if (!is_array($b)) {
+                    continue;
+                }
+                $bwName = trim((string) ($b['name'] ?? $b['player'] ?? $b['bowler'] ?? $b['bowler_name'] ?? ''));
+                if ($bwName === '' || $bwName === '-') {
+                    continue;
+                }
+                $liveBowlers[] = [
+                    'name' => $bwName,
+                    'overs' => CricketMatchFormatter::normalizeOvers($b['overs'] ?? $b['over'] ?? $b['o'] ?? '0.0'),
+                    'maidens' => (int) ($b['maidens'] ?? $b['maiden'] ?? $b['m'] ?? 0),
+                    'runs' => (int) ($b['runs'] ?? $b['run'] ?? $b['r'] ?? 0),
+                    'wickets' => (int) ($b['wickets'] ?? $b['wicket'] ?? $b['w'] ?? 0),
+                    'economy' => (string) ($b['economy'] ?? $b['eco'] ?? $b['er'] ?? '0.00'),
+                    'is_current' => $idx === 0,
+                ];
+            }
+        }
+
+        // Recent balls (max 24)
         $recentBalls = [];
         try {
             $recentSource = !empty($commentaryData)
@@ -209,41 +235,53 @@ class MatchDetail extends Component
             $overHistorySource = is_array($match['over_history'] ?? $match['overHistory'] ?? $match['recent_overs'] ?? null)
                 ? ($match['over_history'] ?? $match['overHistory'] ?? $match['recent_overs'])
                 : [];
-            $recentBalls = $apiService->extractRecentBalls($recentSource, $overHistorySource, 18);
+            $recentBalls = $apiService->extractRecentBalls($recentSource, $overHistorySource, 24);
         } catch (\Throwable $e) {
             $recentBalls = [];
         }
         $this->recentBalls = $recentBalls;
 
+        // Last ball & No-ball free hit detection
+        $lastBallLabel = '•';
+        if (!empty($recentBalls)) {
+            $last = end($recentBalls);
+            $lastBallLabel = is_array($last)
+                ? trim((string) ($last['label'] ?? $last['value'] ?? $last['run'] ?? $last['runs'] ?? '•'))
+                : trim((string) $last);
+            if ($lastBallLabel === '') {
+                $lastBallLabel = '•';
+            }
+        }
+        $formatUpper = strtoupper((string) ($match['format'] ?? $match['match_type'] ?? 'T20'));
+        $isTestMatch = str_contains($formatUpper, 'TEST') || str_contains($formatUpper, 'FIRST-CLASS') || str_contains($formatUpper, 'FC');
+        $isNoBall = !$isTestMatch && (str_contains(strtoupper($lastBallLabel), 'NB') || str_contains(strtolower((string) ($match['need_run_ball'] ?? '')), 'free hit'));
+
         // Live / Upcoming / Finished flags
         $hasScores = !empty($match['score_a']) || !empty($match['score_b']) || !empty($match['score']) || !empty($match['team_a_scores']) || !empty($match['team_b_scores']);
-        $isLive = !$this->isCompleted && (in_array($state, ['live', 'in progress', 'in_progress', 'innings break', '1', '2'], true) || ($hasScores && $result === ''));
+        $isLive = !$this->isCompleted && ($isEventLive || in_array($state, ['live', 'in progress', 'in_progress', 'innings break', '1', '2'], true) || ($hasScores && $result === ''));
         $isFinished = $this->isCompleted;
         $isUpcoming = !$isLive && !$isFinished;
 
-        $format = strtoupper((string) ($match['format'] ?? $match['match_type'] ?? 'T20'));
-        $pollSeconds = $isLive ? match ($format) {
+        $pollSeconds = $isLive ? match ($formatUpper) {
             'T20' => \App\Support\LiveEngineConfig::pollIntervalT20(),
             'TEST' => \App\Support\LiveEngineConfig::pollIntervalTest(),
             default => \App\Support\LiveEngineConfig::pollIntervalOdi(),
         } : ($tossState['show_toss_banner'] ? 15 : 0);
 
-        // Team names & flags
+        // Team names
         $teamAName = trim((string) ($match['team_a'] ?? $match['team1'] ?? 'Team A'));
         $teamBName = trim((string) ($match['team_b'] ?? $match['team2'] ?? 'Team B'));
         $teamAShort = trim((string) ($match['team_a_short'] ?? $match['team1_short'] ?? CricketLiveApiService::generateTeamShort($teamAName)));
         $teamBShort = trim((string) ($match['team_b_short'] ?? $match['team2_short'] ?? CricketLiveApiService::generateTeamShort($teamBName)));
 
-        // Win % calculation (explicit probability -> implied from odds -> 50/50 fallback)
-        [$winPctA, $winPctB] = $this->resolveWinProbability($match, $teamAShort, $teamBShort);
-
-        // Match Odds
+        // Win % & Odds (ONLY if actually available — never show 50% fallback)
+        [$winPctA, $winPctB, $hasWinProb] = $this->resolveWinProbability($match, $teamAShort, $teamBShort);
         $favTeam = trim((string) ($match['fav_team'] ?? ''));
         $minRate = trim((string) ($match['min_rate'] ?? $match['rate_min'] ?? ''));
         $maxRate = trim((string) ($match['max_rate'] ?? $match['rate_max'] ?? ''));
         $hasOdds = $favTeam !== '' || ($minRate !== '' && $minRate !== '-') || ($maxRate !== '' && $maxRate !== '-');
 
-        // Session Data (show ONLY if valid session exists)
+        // Session Data (ONLY if valid)
         $rawSession = $match['session'] ?? null;
         if (is_array($rawSession) && !empty($rawSession)) {
             $sessionOver = $rawSession['over'] ?? $rawSession['s_ovr'] ?? $rawSession['session_over'] ?? null;
@@ -257,6 +295,48 @@ class MatchDetail extends Component
         $hasValidSession = !empty($sessionOver) && (int) $sessionOver > 0
             && (((float) ($sessionMin ?? 0) > 0) || ((float) ($sessionMax ?? 0) > 0));
 
+        // 1st vs 2nd innings context
+        $scoreA = trim((string) ($match['score_a'] ?? $match['team_a_scores'] ?? ''));
+        $scoreB = trim((string) ($match['score_b'] ?? $match['team_b_scores'] ?? ''));
+        $isSecondInnings = $scoreA !== '' && $scoreB !== '';
+        $runNeeded = null;
+        $overPending = null;
+        $predicted8 = null;
+        $predicted9 = null;
+
+        if ($isLive && $isSecondInnings) {
+            $needText = (string) ($match['need_run_ball'] ?? $match['status'] ?? '');
+            if (preg_match('/(\d+)\s*runs?/i', $needText, $m)) {
+                $runNeeded = (int) $m[1];
+            }
+            if (preg_match('/(\d+(?:\.\d+)?)\s*overs?/i', $needText, $m)) {
+                $overPending = $m[1];
+            } elseif (preg_match('/(\d+)\s*balls?/i', $needText, $m)) {
+                $b = (int) $m[1];
+                $overPending = intdiv($b, 6) . '.' . ($b % 6);
+            }
+        } elseif ($isLive && !$isSecondInnings && !$isTestMatch) {
+            $maxOvers = str_contains($formatUpper, 'ODI') ? 50 : (str_contains($formatUpper, 'T10') ? 10 : 20);
+            $curRuns = 0;
+            $curOversFloat = 0.0;
+            if (preg_match('/(\d+)(?:\/\d+)?\s*\((\d+(?:\.\d+)?)\)/', $scoreA ?: $scoreB, $m)) {
+                $curRuns = (int) $m[1];
+                $parts = explode('.', $m[2]);
+                $curOversFloat = (int) $parts[0] + (((int) ($parts[1] ?? 0)) / 6);
+            }
+            $remOvers = max(0, $maxOvers - $curOversFloat);
+            if ($remOvers > 0) {
+                $predicted8 = (int) round($curRuns + ($remOvers * 8));
+                $predicted9 = (int) round($curRuns + ($remOvers * 9));
+            }
+        }
+
+        // Partnership
+        $partnershipText = trim((string) ($match['partnership'] ?? $match['current_partnership'] ?? ''));
+
+        // Points Table (if available in match/series)
+        $pointsTable = is_array($match['points_table'] ?? null) ? $match['points_table'] : [];
+
         // SEO
         try {
             $seoData = class_exists(CricketSeoService::class)
@@ -266,7 +346,7 @@ class MatchDetail extends Component
             $seoData = [];
         }
         if (empty($seoData['title'])) {
-            $seoData['title'] = "{$teamAName} vs {$teamBName} Live Score, Odds & Scorecard | Cricwire";
+            $seoData['title'] = "{$teamAName} vs {$teamBName} Live Score & Scorecard | Cricwire";
         }
 
         return view('livewire.pages.match-detail', [
@@ -274,20 +354,32 @@ class MatchDetail extends Component
             'matchFacts' => $matchFacts,
             'scorecardData' => $scorecardData,
             'commentaryData' => $commentaryData,
+            'pointsTable' => $pointsTable,
             'liveBatters' => array_values(array_slice($liveBatters, 0, 2)),
             'liveBowlers' => array_values(array_slice($liveBowlers, 0, 2)),
+            'partnershipText' => $partnershipText,
             'recentBalls' => $recentBalls,
+            'lastBallLabel' => $lastBallLabel,
+            'isNoBall' => $isNoBall,
             'tossState' => $tossState,
             'isLive' => $isLive,
             'isFinished' => $isFinished,
             'isUpcoming' => $isUpcoming,
+            'isSecondInnings' => $isSecondInnings,
+            'runNeeded' => $runNeeded,
+            'overPending' => $overPending,
+            'predicted8' => $predicted8,
+            'predicted9' => $predicted9,
             'pollSeconds' => $pollSeconds,
             'teamAName' => $teamAName,
             'teamBName' => $teamBName,
             'teamAShort' => $teamAShort,
             'teamBShort' => $teamBShort,
+            'scoreA' => $scoreA,
+            'scoreB' => $scoreB,
             'winPctA' => $winPctA,
             'winPctB' => $winPctB,
+            'hasWinProb' => $hasWinProb,
             'favTeam' => $favTeam,
             'minRate' => $minRate !== '' ? $minRate : '-',
             'maxRate' => $maxRate !== '' ? $maxRate : '-',
@@ -318,9 +410,9 @@ class MatchDetail extends Component
     }
 
     /**
-     * Resolve Win % from explicit API fields or implied market rate, falling back to 50/50.
+     * Resolve Win % ONLY when explicit probability or market rate is available.
      *
-     * @return array{0: int, 1: int}
+     * @return array{0: int|null, 1: int|null, 2: bool}
      */
     protected function resolveWinProbability(array $match, string $teamAShort, string $teamBShort): array
     {
@@ -329,21 +421,20 @@ class MatchDetail extends Component
 
         if (is_numeric($probA) && is_numeric($probB) && ((int) $probA + (int) $probB) > 0) {
             $a = max(1, min(99, (int) round((float) $probA)));
-            return [$a, 100 - $a];
+            return [$a, 100 - $a, true];
         }
 
         $fav = strtolower(trim((string) ($match['fav_team'] ?? '')));
         $minRate = (float) ($match['min_rate'] ?? $match['rate_min'] ?? 0);
         if ($minRate > 0) {
-            // Handle bhav (e.g. 45 => 1.45 decimal) or decimal odds (e.g. 1.45)
             $decimal = $minRate > 10 ? (1 + ($minRate / 100)) : ($minRate < 1 ? 1 + $minRate : $minRate);
             $implied = (int) max(5, min(95, round(100 / max(1.01, $decimal))));
             if ($fav !== '' && str_contains($fav, strtolower($teamBShort))) {
-                return [100 - $implied, $implied];
+                return [100 - $implied, $implied, true];
             }
-            return [$implied, 100 - $implied];
+            return [$implied, 100 - $implied, true];
         }
 
-        return [50, 50];
+        return [null, null, false];
     }
 }
