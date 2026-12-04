@@ -166,6 +166,14 @@ class LiveMatchController extends Controller
         if (!$request->attributes->get('is_search_crawler') && !app()->bound('crawler_read_only_mode')) {
             Cache::put('active_site_visitor', now()->timestamp, 120);
             Cache::put("watching:match:{$matchKey}", now()->timestamp, 45);
+            Cache::put("cricket:match_watched:{$matchKey}", now()->timestamp, 45);
+        }
+
+        if (config('services.cricketapi.provider') === 'api-cricket.com') {
+            $data = app(\App\Services\Cricket\ApiCricketService::class)->getMatchDetail($matchKey);
+            return response()
+                ->json($data)
+                ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
         }
 
         $archivedIds = FinishedMatchController::getArchivedMatchIds();

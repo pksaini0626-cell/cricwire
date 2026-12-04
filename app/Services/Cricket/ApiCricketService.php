@@ -2,6 +2,7 @@
 
 namespace App\Services\Cricket;
 
+use App\Models\FinishedMatch;
 use App\Models\ManagedMatch;
 use App\Models\SkippedSeries;
 use Carbon\Carbon;
@@ -136,6 +137,101 @@ class ApiCricketService
         $this->redisSetJson($cacheKey, $partitioned, 300);
 
         return $partitioned;
+    }
+
+    /**
+     * Single-source Match Detail loader:
+     * A) Redis Fast Path (cricket:redis:match:{eventKey})
+     * B) DB Archive Path (FinishedMatch)
+     * C) On-Demand Fallback with atomic lock (1 API call max)
+     */
+    public function getMatchDetail(string|int $eventKey): array
+    {
+        $keyStr = (string) $eventKey;
+        $matchCacheKey = "cricket:redis:match:{$keyStr}";
+
+        // Step A: Redis Fast Path
+        $cached = $this->redisGetJson($matchCacheKey);
+        if ($cached !== null && !empty($cached['match_id'])) {
+            return $this->hydrateCachedOdds($cached, $keyStr);
+        }
+
+        // Step B: DB Archive Path for Completed Matches
+        try {
+            $archived = FinishedMatch::where('match_id', $keyStr)->first();
+            if ($archived) {
+                $stored = is_array($archived->match_data) && !empty($archived->match_data)
+                    ? $archived->match_data
+                    : $archived->match_json;
+                if (is_array($stored) && !empty($stored)) {
+                    return $stored;
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning("ApiCricketService::getMatchDetail DB lookup failed for {$keyStr}: " . $e->getMessage());
+        }
+
+        // Step C: On-Demand Fallback with atomic lock
+        $normalized = [];
+        try {
+            $lock = Cache::lock("lock:apicricket:event:{$keyStr}", 8);
+            $lock->block(5, function () use ($keyStr, $matchCacheKey, &$normalized) {
+                $recheck = $this->redisGetJson($matchCacheKey);
+                if ($recheck !== null && !empty($recheck['match_id'])) {
+                    $normalized = $recheck;
+                    return;
+                }
+
+                $response = $this->request('get_events', ['event_key' => $keyStr]);
+                $rawList = is_array($response['result'] ?? null) ? $response['result'] : [];
+                if (!empty($rawList) && is_array($rawList[0] ?? null)) {
+                    $normalized = $this->normalizeEvent($rawList[0]);
+                    $ttl = ($normalized['match_status'] ?? '') === 'Live' ? 15 : 3600;
+                    $this->redisSetJson($matchCacheKey, $normalized, $ttl);
+
+                    if (($normalized['match_status'] ?? '') === 'Finished') {
+                        try {
+                            FinishedMatch::updateOrCreate(
+                                ['match_id' => $keyStr],
+                                [
+                                    'series_name' => $normalized['series_name'] ?? '',
+                                    'team_a' => $normalized['team_a'] ?? '',
+                                    'team_b' => $normalized['team_b'] ?? '',
+                                    'result' => $normalized['result'] ?? '',
+                                    'match_data' => $normalized,
+                                    'match_json' => $normalized,
+                                ]
+                            );
+                        } catch (\Throwable $e) {
+                            // Ignore archive write error
+                        }
+                    }
+                }
+            });
+        } catch (\Throwable $e) {
+            // Fallback without lock if cache lock unavailable
+            $normalized = $this->getSingleEvent($keyStr);
+        }
+
+        return !empty($normalized) ? $this->hydrateCachedOdds($normalized, $keyStr) : [];
+    }
+
+    private function hydrateCachedOdds(array $match, string $keyStr): array
+    {
+        $odds = $this->redisGetJson("cricket:redis:odds:{$keyStr}");
+        if (!empty($odds)) {
+            $favTeam = ($odds['fav_side'] ?? '') === 'Home'
+                ? ($match['team_a_short'] ?? $match['team_a'] ?? '')
+                : ($match['team_b_short'] ?? $match['team_b'] ?? '');
+            $match['fav_team'] = $favTeam;
+            $match['min_rate'] = $odds['min_rate'] ?? null;
+            $match['max_rate'] = $odds['max_rate'] ?? null;
+            $match['home_decimal'] = $odds['home_decimal'] ?? null;
+            $match['away_decimal'] = $odds['away_decimal'] ?? null;
+            $match['draw_decimal'] = $odds['draw_decimal'] ?? null;
+            $match['bookmakers'] = $odds['bookmakers'] ?? [];
+        }
+        return $match;
     }
 
     /**
@@ -351,20 +447,31 @@ class ApiCricketService
             'team_b_img' => (string) ($raw['event_away_team_logo'] ?? ''),
             'score_a' => $scoreA,
             'team_a_scores' => $scoreA,
+            'team_a_score' => $scoreA,
+            'team_a_over' => '',
+            'team_a_rr' => (string) ($raw['event_home_rr'] ?? ''),
             'score_b' => $scoreB,
             'team_b_scores' => $scoreB,
+            'team_b_score' => $scoreB,
+            'team_b_over' => '',
+            'team_b_rr' => (string) ($raw['event_away_rr'] ?? ''),
+            'score' => trim($scoreA . ($scoreA !== '' && $scoreB !== '' ? ' | ' : '') . $scoreB),
             'home_rr' => (string) ($raw['event_home_rr'] ?? ''),
             'away_rr' => (string) ($raw['event_away_rr'] ?? ''),
             'match_status' => $matchStatus,
+            'is_live' => $matchStatus === 'Live',
             'result' => $statusNote,
             'status_note' => $statusNote,
             'toss' => trim((string) ($raw['event_toss'] ?? '')),
             'venue' => trim((string) ($raw['event_stadium'] ?? '')),
             'man_of_match' => trim((string) ($raw['event_man_of_match'] ?? '')),
             'batters' => $batters,
+            'batsman' => $batters,
             'bowler' => $bowler,
             'scorecard' => $normalizedScorecard,
             'playing_xi' => $playingXi,
+            'team_a_squad' => $playingXi['home'] ?? [],
+            'team_b_squad' => $playingXi['away'] ?? [],
             'recent_balls' => $recentBalls,
             'commentary' => $commentary,
         ];
@@ -584,10 +691,14 @@ class ApiCricketService
 
             $inningsList[$inningsTitle] = [
                 'innings' => $inningsTitle,
+                'innings_title' => $inningsTitle,
                 'batsmen' => $batsmen,
+                'batters' => $batsmen,
                 'bowlers' => $bowlers,
                 'extra' => $extraRow,
+                'extras' => $extraRow,
                 'wickets' => $wicketsList,
+                'fall_of_wickets' => $wicketsList,
             ];
         }
 
