@@ -237,6 +237,13 @@ class ApiCricketService
             $match['draw_decimal'] = $odds['draw_decimal'] ?? null;
             $match['bookmakers'] = $odds['bookmakers'] ?? [];
         }
+
+        if (($match['is_live'] ?? false) === true && \App\Helpers\SystemSetting::isMarketRatesEnabled()) {
+            $match['win_probability'] = $this->getWinProbability($keyStr);
+        } else {
+            $match['win_probability'] = ['available' => false];
+        }
+
         return $match;
     }
 
@@ -266,6 +273,109 @@ class ApiCricketService
         $this->redisSetJson($matchCacheKey, $normalized, $ttl);
 
         return $normalized;
+    }
+
+    /**
+     * Get sanitized real-time win probability (%) for a live match.
+     * Cached in Redis for 10 seconds under cricket:redis:win_prob:{eventKey}.
+     */
+    public function getWinProbability(string|int $eventKey): array
+    {
+        $keyStr = (string) $eventKey;
+        $cacheKey = "cricket:redis:win_prob:{$keyStr}";
+
+        $cached = $this->redisGetJson($cacheKey);
+        if (is_array($cached) && array_key_exists('available', $cached)) {
+            return $cached;
+        }
+
+        $response = $this->request('get_odds', ['event_key' => $keyStr]);
+        $result = $response['result'] ?? null;
+
+        if (!is_array($result) || empty($result[$keyStr]) || !is_array($result[$keyStr])) {
+            $unavailable = ['available' => false];
+            $this->redisSetJson($cacheKey, $unavailable, 10);
+            return $unavailable;
+        }
+
+        $payload = $this->calculateWinProbabilityFromOdds($result[$keyStr]);
+        $this->redisSetJson($cacheKey, $payload, 10);
+
+        return $payload;
+    }
+
+    /**
+     * Convert raw get_odds market data into normalized win probability percentages.
+     */
+    public function calculateWinProbabilityFromOdds(array $eventOdds): array
+    {
+        $isThreeWay = false;
+        $market = $eventOdds['Home/Away'] ?? null;
+
+        if (!is_array($market) || empty($market)) {
+            $market = $eventOdds['3Way Result'] ?? null;
+            $isThreeWay = true;
+        }
+
+        if (!is_array($market) || empty($market)) {
+            return ['available' => false];
+        }
+
+        $avgPrice = static function (array $map): ?float {
+            $valid = [];
+            foreach ($map as $price) {
+                if (is_numeric($price) && (float) $price > 1.0) {
+                    $valid[] = (float) $price;
+                }
+            }
+            if (empty($valid)) {
+                return null;
+            }
+            return array_sum($valid) / count($valid);
+        };
+
+        $homeAvg = $avgPrice(is_array($market['Home'] ?? null) ? $market['Home'] : []);
+        $awayAvg = $avgPrice(is_array($market['Away'] ?? null) ? $market['Away'] : []);
+
+        if ($homeAvg === null || $awayAvg === null) {
+            return ['available' => false];
+        }
+
+        $rawHome = 1.0 / $homeAvg;
+        $rawAway = 1.0 / $awayAvg;
+
+        if ($isThreeWay) {
+            $drawAvg = $avgPrice(is_array($market['Draw'] ?? null) ? $market['Draw'] : []);
+            if ($drawAvg === null) {
+                return ['available' => false];
+            }
+            $rawDraw = 1.0 / $drawAvg;
+            $total = $rawHome + $rawDraw + $rawAway;
+            if ($total <= 0) {
+                return ['available' => false];
+            }
+
+            $homePct = (int) round(($rawHome / $total) * 100);
+            $drawPct = (int) round(($rawDraw / $total) * 100);
+            $awayPct = max(0, 100 - $homePct - $drawPct);
+        } else {
+            $total = $rawHome + $rawAway;
+            if ($total <= 0) {
+                return ['available' => false];
+            }
+
+            $homePct = (int) round(($rawHome / $total) * 100);
+            $awayPct = 100 - $homePct;
+            $drawPct = null;
+        }
+
+        return [
+            'available' => true,
+            'home_pct' => $homePct,
+            'draw_pct' => $drawPct,
+            'away_pct' => $awayPct,
+            'updated_at' => now('Asia/Kolkata')->format('h:i:s A'),
+        ];
     }
 
     /**

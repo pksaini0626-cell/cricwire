@@ -31,6 +31,7 @@
     x-data="{
         activeTab: '{{ $tab }}',
         audioOn: false,
+        winProb: @js($match['win_probability'] ?? ['available' => false]),
         toggleAudio() {
             this.audioOn = !this.audioOn;
             if (this.audioOn && 'speechSynthesis' in window) {
@@ -87,8 +88,8 @@
                     <div class="text-sm font-semibold text-amber-300 tracking-wide animate-pulse">
                         NO BALL • FREE HIT
                     </div>
-                @elseif($isFinished && $statusNote !== '')
-                    <div class="text-sm font-medium text-emerald-400 px-2">{{ $statusNote }}</div>
+                @elseif($isFinished && ($statusNote !== '' || $resultText !== ''))
+                    <div class="text-sm font-medium text-emerald-400 px-2">{{ $resultText !== '' ? $resultText : $statusNote }}</div>
                 @else
                     <div class="{{ $centerBallClass }}">
                         {{ $lastBallLabel }}
@@ -110,6 +111,13 @@
                 @endif
             </div>
         </section>
+
+        @if($isFinished && $momText !== '')
+            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-400">🏆 Man of the Match</span>
+                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
+            </section>
+        @endif
 
         <!-- 2. RECENT BALLS SLIDER (Max 24 Balls) -->
         @if(!empty($recentBalls))
@@ -135,6 +143,54 @@
                     @endforeach
                 </div>
             </section>
+
+        @if($isFinished && $momText !== '')
+            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-400">🏆 Man of the Match</span>
+                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
+            </section>
+        @endif
+        @endif
+
+        @if($isLive && \App\Helpers\SystemSetting::isMarketRatesEnabled())
+            <section
+                x-show="winProb && winProb.available === true"
+                x-cloak
+                class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-lg space-y-2.5"
+            >
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-semibold tracking-wider uppercase text-slate-300">📊 REAL-TIME WIN PROBABILITY</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Live Analytics</span>
+                </div>
+
+                <div class="flex items-center justify-between text-xs sm:text-sm font-semibold">
+                    <span class="text-amber-400">
+                        {{ $teamAShort }} <span class="font-mono font-bold" x-text="(winProb.home_pct ?? 0) + '%'"></span>
+                    </span>
+                    <span class="text-slate-400" x-show="winProb.draw_pct !== null">
+                        DRAW <span class="font-mono font-bold" x-text="(winProb.draw_pct ?? 0) + '%'"></span>
+                    </span>
+                    <span class="text-sky-400">
+                        {{ $teamBShort }} <span class="font-mono font-bold" x-text="(winProb.away_pct ?? 0) + '%'"></span>
+                    </span>
+                </div>
+
+                <div class="h-2.5 rounded-full overflow-hidden flex bg-slate-800">
+                    <div
+                        class="h-full bg-amber-400 transition-all duration-700 ease-out"
+                        :style="'width: ' + (winProb.home_pct ?? 0) + '%'"
+                    ></div>
+                    <div
+                        x-show="winProb.draw_pct !== null"
+                        class="h-full bg-slate-400 transition-all duration-700 ease-out"
+                        :style="'width: ' + (winProb.draw_pct ?? 0) + '%'"
+                    ></div>
+                    <div
+                        class="h-full bg-sky-400 transition-all duration-700 ease-out"
+                        :style="'width: ' + (winProb.away_pct ?? 0) + '%'"
+                    ></div>
+                </div>
+            </section>
         @endif
 
         <!-- 3. INNINGS CONTEXT LINE (2nd Innings Run Needed / Over Pending OR 1st Innings Predicted Score) -->
@@ -143,10 +199,24 @@
                 <span>Run needed <span class="font-mono text-amber-400 font-medium">{{ $runNeeded ?? '-' }}</span></span>
                 <span>Over pending <span class="font-mono text-cyan-400 font-medium">{{ $overPending ?? '-' }}</span></span>
             </section>
+
+        @if($isFinished && $momText !== '')
+            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-400">🏆 Man of the Match</span>
+                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
+            </section>
+        @endif
         @elseif($isLive && !$isSecondInnings && $predicted8 !== null && $predicted9 !== null)
             <section class="rounded-xl bg-[#111B2B] border border-[#253248] px-3.5 py-2.5 text-xs text-slate-300">
                 Predicted score - <span class="font-mono text-amber-400">{{ $predicted8 }} (8 rpo), {{ $predicted9 }} (9 rpo)</span> run per over
             </section>
+
+        @if($isFinished && $momText !== '')
+            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-400">🏆 Man of the Match</span>
+                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
+            </section>
+        @endif
         @endif
 
         <!-- 4. LIVE BATTERS, PARTNERSHIP & BOWLER -->
@@ -216,34 +286,19 @@
                     </div>
                 @endif
             </section>
+
+        @if($isFinished && $momText !== '')
+            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-400">🏆 Man of the Match</span>
+                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
+            </section>
+        @endif
         @endif
 
-        <!-- 5. WIN % & MATCH ODDS (Hidden completely if neither is available — never show 50%) -->
-        @if($hasWinProb || $hasOdds)
-            <section class="rounded-2xl bg-[#111B2B] border border-[#253248] p-3.5 space-y-2.5 text-xs">
-                @if($hasWinProb)
-                    <div class="space-y-1.5">
-                        <div class="flex items-center justify-between text-xs">
-                            <span class="text-amber-400">{{ $teamAShort }} <span class="font-mono">{{ $winPctA }}%</span></span>
-                            <span class="text-slate-400">Win %</span>
-                            <span class="text-cyan-400"><span class="font-mono">{{ $winPctB }}%</span> {{ $teamBShort }}</span>
-                        </div>
-                        <div class="h-2 w-full rounded-full bg-slate-900 overflow-hidden flex border border-slate-800">
-                            <div class="h-full bg-amber-400 transition-all duration-500" style="width: {{ $winPctA }}%;"></div>
-                            <div class="h-full bg-cyan-400 transition-all duration-500" style="width: {{ $winPctB }}%;"></div>
-                        </div>
-                    </div>
-                @endif
-
-                @if($hasOdds)
-                    <div class="flex items-center justify-between gap-2 {{ $hasWinProb ? 'pt-2 border-t border-slate-800/80' : '' }}">
-                        <span class="text-slate-300">{{ $favTeam !== '' ? $favTeam . ' Odds' : 'Match Odds' }}</span>
-                        <div class="flex items-center gap-2">
-                            <span class="px-2.5 py-1 rounded-lg bg-sky-600/20 border border-sky-500/40 text-sky-300 font-mono text-xs min-w-[48px] text-center">{{ $minRate }}</span>
-                            <span class="px-2.5 py-1 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 font-mono text-xs min-w-[48px] text-center">{{ $maxRate }}</span>
-                        </div>
-                    </div>
-                @endif
+        @if($isFinished && $momText !== '')
+            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-400">🏆 Man of the Match</span>
+                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
             </section>
         @endif
 
@@ -259,6 +314,13 @@
                     <span class="bg-emerald-600 text-white font-mono text-xs px-3 py-1.5 rounded-lg min-w-[48px] text-center">{{ $sessionMax }}</span>
                 </div>
             </section>
+
+        @if($isFinished && $momText !== '')
+            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-400">🏆 Man of the Match</span>
+                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
+            </section>
+        @endif
         @endif
 
         <!-- 7. NAV TABS: Commentary | Scorecard | Info | Points Table -->
@@ -285,8 +347,8 @@
                 @elseif(empty($commentaryData))
                     <p class="text-slate-400">Ball-by-ball commentary will appear once play begins.</p>
                 @else
-                    <div class="space-y-2 max-h-[460px] overflow-y-auto pr-1">
-                        @foreach(array_slice($commentaryData, 0, 30) as $comm)
+                    <div class="space-y-2">
+                        @foreach(array_slice($commentaryData, 0, $commentaryLimit) as $comm)
                             @php
                                 if (!is_array($comm)) continue;
                                 $cOver = $comm['over'] ?? $comm['ball'] ?? '';
@@ -305,6 +367,17 @@
                             </div>
                         @endforeach
                     </div>
+                    @if(count($commentaryData) > $commentaryLimit)
+                        <div class="pt-2 text-center">
+                            <button
+                                type="button"
+                                wire:click="loadMoreCommentary"
+                                class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs text-amber-400 transition"
+                            >
+                                Load More Commentary
+                            </button>
+                        </div>
+                    @endif
                 @endif
             </div>
 
@@ -357,16 +430,16 @@
                         </div>
 
                         @if(!empty($inBatsmen) && is_array($inBatsmen))
-                            <div class="overflow-x-auto">
+                            <div class="overflow-x-auto -mx-1 px-1">
                                 <table class="w-full text-left text-xs">
                                     <thead>
                                         <tr class="text-slate-400 border-b border-slate-800 text-[11px]">
-                                            <th class="pb-1.5 font-normal">Batter</th>
-                                            <th class="pb-1.5 text-right font-normal">R</th>
-                                            <th class="pb-1.5 text-right font-normal">B</th>
-                                            <th class="pb-1.5 text-right font-normal">4s</th>
-                                            <th class="pb-1.5 text-right font-normal">6s</th>
-                                            <th class="pb-1.5 text-right font-normal">SR</th>
+                                            <th class="pb-2 pr-3 font-normal min-w-[130px]">Batter</th>
+                                            <th class="pb-2 px-2 text-right font-normal whitespace-nowrap min-w-[34px]">R</th>
+                                            <th class="pb-2 px-2 text-right font-normal whitespace-nowrap min-w-[34px]">B</th>
+                                            <th class="pb-2 px-2 text-right font-normal whitespace-nowrap min-w-[34px]">4s</th>
+                                            <th class="pb-2 px-2 text-right font-normal whitespace-nowrap min-w-[34px]">6s</th>
+                                            <th class="pb-2 pl-2 text-right font-normal whitespace-nowrap min-w-[46px]">SR</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-800/50">
@@ -378,17 +451,17 @@
                                                 @endphp
                                                 @if($batName !== '')
                                                     <tr>
-                                                        <td class="py-1.5 pr-2">
-                                                            <div class="text-slate-100 font-medium">{{ $batName }}</div>
+                                                        <td class="py-2 pr-3 min-w-[130px] max-w-[165px] sm:max-w-none align-top">
+                                                            <div class="text-slate-100 font-medium break-words">{{ $batName }}</div>
                                                             @if($batStatus !== '')
-                                                                <div class="text-[10px] text-slate-500">{{ $batStatus }}</div>
+                                                                <div class="text-[10px] text-slate-500 whitespace-normal break-words leading-snug mt-0.5">{{ $batStatus }}</div>
                                                             @endif
                                                         </td>
-                                                        <td class="py-1.5 text-right font-mono text-amber-400">{{ $bat['runs'] ?? $bat['run'] ?? $bat['r'] ?? 0 }}</td>
-                                                        <td class="py-1.5 text-right font-mono text-slate-300">{{ $bat['balls'] ?? $bat['ball'] ?? $bat['b'] ?? 0 }}</td>
-                                                        <td class="py-1.5 text-right font-mono text-slate-400">{{ $bat['fours'] ?? $bat['4s'] ?? 0 }}</td>
-                                                        <td class="py-1.5 text-right font-mono text-slate-400">{{ $bat['sixes'] ?? $bat['6s'] ?? 0 }}</td>
-                                                        <td class="py-1.5 text-right font-mono text-slate-400">{{ $bat['strike_rate'] ?? $bat['sr'] ?? '-' }}</td>
+                                                        <td class="py-2 px-2 text-right font-mono text-amber-400 whitespace-nowrap align-top">{{ $bat['runs'] ?? $bat['run'] ?? $bat['r'] ?? 0 }}</td>
+                                                        <td class="py-2 px-2 text-right font-mono text-slate-300 whitespace-nowrap align-top">{{ $bat['balls'] ?? $bat['ball'] ?? $bat['b'] ?? 0 }}</td>
+                                                        <td class="py-2 px-2 text-right font-mono text-slate-400 whitespace-nowrap align-top">{{ $bat['fours'] ?? $bat['4s'] ?? 0 }}</td>
+                                                        <td class="py-2 px-2 text-right font-mono text-slate-400 whitespace-nowrap align-top">{{ $bat['sixes'] ?? $bat['6s'] ?? 0 }}</td>
+                                                        <td class="py-2 pl-2 text-right font-mono text-slate-400 whitespace-nowrap align-top">{{ $bat['strike_rate'] ?? $bat['sr'] ?? '-' }}</td>
                                                     </tr>
                                                 @endif
                                             @endif
@@ -399,16 +472,16 @@
                         @endif
 
                         @if(!empty($inBowlers) && is_array($inBowlers))
-                            <div class="overflow-x-auto pt-2 border-t border-slate-800/70">
+                            <div class="overflow-x-auto -mx-1 px-1 pt-2 border-t border-slate-800/70">
                                 <table class="w-full text-left text-xs">
                                     <thead>
                                         <tr class="text-slate-400 border-b border-slate-800 text-[11px]">
-                                            <th class="pb-1.5 font-normal">Bowler</th>
-                                            <th class="pb-1.5 text-right font-normal">O</th>
-                                            <th class="pb-1.5 text-right font-normal">M</th>
-                                            <th class="pb-1.5 text-right font-normal">R</th>
-                                            <th class="pb-1.5 text-right font-normal">W</th>
-                                            <th class="pb-1.5 text-right font-normal">ER</th>
+                                            <th class="pb-2 pr-3 font-normal min-w-[130px]">Bowler</th>
+                                            <th class="pb-2 px-2 text-right font-normal whitespace-nowrap min-w-[38px]">O</th>
+                                            <th class="pb-2 px-2 text-right font-normal whitespace-nowrap min-w-[34px]">M</th>
+                                            <th class="pb-2 px-2 text-right font-normal whitespace-nowrap min-w-[34px]">R</th>
+                                            <th class="pb-2 px-2 text-right font-normal whitespace-nowrap min-w-[34px]">W</th>
+                                            <th class="pb-2 pl-2 text-right font-normal whitespace-nowrap min-w-[46px]">ER</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-800/50">
@@ -419,12 +492,12 @@
                                                 @endphp
                                                 @if($bowlName !== '')
                                                     <tr>
-                                                        <td class="py-1.5 pr-2 text-slate-100 font-medium">{{ $bowlName }}</td>
-                                                        <td class="py-1.5 text-right font-mono text-slate-300">{{ $bowl['overs'] ?? $bowl['over'] ?? $bowl['o'] ?? '0' }}</td>
-                                                        <td class="py-1.5 text-right font-mono text-slate-400">{{ $bowl['maidens'] ?? $bowl['maiden'] ?? $bowl['m'] ?? 0 }}</td>
-                                                        <td class="py-1.5 text-right font-mono text-slate-300">{{ $bowl['runs'] ?? $bowl['run'] ?? $bowl['r'] ?? 0 }}</td>
-                                                        <td class="py-1.5 text-right font-mono text-cyan-400">{{ $bowl['wickets'] ?? $bowl['wicket'] ?? $bowl['w'] ?? 0 }}</td>
-                                                        <td class="py-1.5 text-right font-mono text-slate-400">{{ $bowl['economy'] ?? $bowl['eco'] ?? $bowl['er'] ?? '-' }}</td>
+                                                        <td class="py-2 pr-3 min-w-[130px] max-w-[165px] sm:max-w-none text-slate-100 font-medium break-words">{{ $bowlName }}</td>
+                                                        <td class="py-2 px-2 text-right font-mono text-slate-300 whitespace-nowrap">{{ $bowl['overs'] ?? $bowl['over'] ?? $bowl['o'] ?? '0' }}</td>
+                                                        <td class="py-2 px-2 text-right font-mono text-slate-400 whitespace-nowrap">{{ $bowl['maidens'] ?? $bowl['maiden'] ?? $bowl['m'] ?? 0 }}</td>
+                                                        <td class="py-2 px-2 text-right font-mono text-slate-300 whitespace-nowrap">{{ $bowl['runs'] ?? $bowl['run'] ?? $bowl['r'] ?? 0 }}</td>
+                                                        <td class="py-2 px-2 text-right font-mono text-cyan-400 whitespace-nowrap">{{ $bowl['wickets'] ?? $bowl['wicket'] ?? $bowl['w'] ?? 0 }}</td>
+                                                        <td class="py-2 pl-2 text-right font-mono text-slate-400 whitespace-nowrap">{{ $bowl['economy'] ?? $bowl['eco'] ?? $bowl['er'] ?? '-' }}</td>
                                                     </tr>
                                                 @endif
                                             @endif
@@ -523,6 +596,13 @@
                 @endif
             </div>
         </section>
+
+        @if($isFinished && $momText !== '')
+            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-400">🏆 Man of the Match</span>
+                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
+            </section>
+        @endif
     </main>
 
     <x-footer />

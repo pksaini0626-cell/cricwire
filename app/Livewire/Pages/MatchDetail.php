@@ -21,6 +21,7 @@ class MatchDetail extends Component
     public ?string $matchSlug = null;
     public bool $isCompleted = false;
     public array $recentBalls = [];
+    public int $commentaryLimit = 14;
 
     public function mount(
         string|int|null $matchId = null,
@@ -52,6 +53,11 @@ class MatchDetail extends Component
             Cache::put("watching:match:{$this->matchId}", now()->timestamp, 45);
             Cache::put('active_site_visitor', now()->timestamp, 120);
         }
+    }
+
+    public function loadMoreCommentary(): void
+    {
+        $this->commentaryLimit += 12;
     }
 
     public function setTab(string $tab): void
@@ -354,6 +360,7 @@ class MatchDetail extends Component
             'matchFacts' => $matchFacts,
             'scorecardData' => $scorecardData,
             'commentaryData' => $commentaryData,
+            'commentaryLimit' => $this->commentaryLimit,
             'pointsTable' => $pointsTable,
             'liveBatters' => array_values(array_slice($liveBatters, 0, 2)),
             'liveBowlers' => array_values(array_slice($liveBowlers, 0, 2)),
