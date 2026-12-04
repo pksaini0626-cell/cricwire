@@ -54,10 +54,15 @@ class ApiCricketService
                 continue;
             }
             $item = $this->normalizeEvent($raw);
-            $normalized[] = $item;
 
             // Store individually for 0-extra-call match detail reads
             $this->redisSetJson('cricket:redis:match:' . $item['match_id'], $item, 30);
+
+            if (($item['match_status'] ?? '') !== 'Live') {
+                continue;
+            }
+
+            $normalized[] = $item;
         }
 
         $this->redisSetJson($cacheKey, $normalized, 4);
@@ -592,13 +597,13 @@ class ApiCricketService
 
     private function determineMatchStatus(array $raw): string
     {
-        if ((string) ($raw['event_live'] ?? '0') === '1') {
-            return 'Live';
-        }
-
         $status = (string) ($raw['event_status'] ?? '');
         if (preg_match('/Finished|Won|Drawn|Abandoned|No Result|Complete/i', $status)) {
             return 'Finished';
+        }
+
+        if ((string) ($raw['event_live'] ?? '0') === '1') {
+            return 'Live';
         }
 
         return 'Upcoming';
