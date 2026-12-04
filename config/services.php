@@ -53,6 +53,12 @@ return [
         'token' => env('CRICKETLIVEAPI_TOKEN', ''),
     ],
 
+    'cricketapi' => [
+        'provider' => env('CRICKETAPI_PROVIDER', env('cricketapi_provider', 'api-cricket.com')),
+        'key' => env('CRICKETAPI_KEY', env('cricketapi_key', '')),
+        'base_url' => env('CRICKETAPI_BASEURL', env('cricketapi_baseurl', 'https://apiv2.api-cricket.com/cricket')),
+    ],
+
     'rapidapi_cricket' => [
         'key' => env('RAPIDAPI_KEY', '5e1cc80557msh4d69d78125eb8dap1768d5jsncf78f12042fb'),
         'host' => env('RAPIDAPI_CRICKET_HOST', 'cricket-live-line1.p.rapidapi.com'),

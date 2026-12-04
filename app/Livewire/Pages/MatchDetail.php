@@ -508,7 +508,11 @@ class MatchDetail extends Component
      */
     protected function loadMatchData(CricketLiveApiService $apiService): array
     {
-        $payload = $apiService->getFastMatchData($this->matchId, $this->tab === 'commentary');
+        if (config('services.cricketapi.provider') === 'api-cricket.com') {
+            $payload = app(\App\Services\Cricket\ApiCricketService::class)->getSingleEvent($this->matchId);
+        } else {
+            $payload = $apiService->getFastMatchData($this->matchId, $this->tab === 'commentary');
+        }
 
         $format = strtoupper($payload['format'] ?? 'T20');
         $pollSeconds = match ($format) {
