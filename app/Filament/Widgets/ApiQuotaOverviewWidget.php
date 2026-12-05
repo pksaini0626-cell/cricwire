@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Pages\LiveEngineSettings;
 use App\Models\CompletedMatchScorecard;
 use App\Models\ManagedMatch;
 use App\Services\Cricket\CricketLiveApiService;
@@ -41,16 +42,27 @@ class ApiQuotaOverviewWidget extends BaseWidget
             ->descriptionIcon($quotaColor === 'danger' ? 'heroicon-m-exclamation-triangle' : 'heroicon-m-bolt')
             ->color($quotaColor);
 
-        // Stat 2: Site Traffic State
+        // Stat 2: Site Traffic & Poller State
+        $isPollingEnabled = LiveEngineConfig::isEnabled();
         $hasActiveVisitors = Cache::has('active_site_visitor');
-        $trafficTitle = $hasActiveVisitors ? 'Active Visitors Present' : 'Idle Mode (1-Hr Gate • 24 calls/day)';
-        $trafficColor = $hasActiveVisitors ? 'success' : 'gray';
-        $trafficDesc = $hasActiveVisitors ? 'Live polling active' : 'API paused / low background frequency';
 
-        $trafficStat = Stat::make('Site Traffic State', $trafficTitle)
+        if (! $isPollingEnabled) {
+            $trafficTitle = 'Paused by Admin';
+            $trafficColor = 'warning';
+            $trafficDesc = 'Live polling stopped — 0 API calls (click to resume)';
+            $trafficIcon = 'heroicon-m-pause-circle';
+        } else {
+            $trafficTitle = $hasActiveVisitors ? 'Active Visitors Present' : 'Idle Mode (1-Hr Gate • 24 calls/day)';
+            $trafficColor = $hasActiveVisitors ? 'success' : 'gray';
+            $trafficDesc = $hasActiveVisitors ? 'Live polling active' : 'API paused / low background frequency';
+            $trafficIcon = $hasActiveVisitors ? 'heroicon-m-user-group' : 'heroicon-m-moon';
+        }
+
+        $trafficStat = Stat::make('Site Traffic & Poller State', $trafficTitle)
             ->description($trafficDesc)
-            ->descriptionIcon($hasActiveVisitors ? 'heroicon-m-user-group' : 'heroicon-m-moon')
-            ->color($trafficColor);
+            ->descriptionIcon($trafficIcon)
+            ->color($trafficColor)
+            ->url(LiveEngineSettings::getUrl());
 
         // Stat 3: Archived Scorecards
         $archivedCount = CompletedMatchScorecard::count();

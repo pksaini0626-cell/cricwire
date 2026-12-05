@@ -373,7 +373,7 @@ class MatchDetail extends Component
         );
 
         // Key Stats
-        $tossRaw = (string) ($matchFacts['toss'] ?? $match['toss'] ?? '');
+        $tossRaw = trim((string) ($tossState['toss_text'] ?? $matchFacts['toss'] ?? $match['toss'] ?? $match['event_toss'] ?? ''));
         $keyStats = MatchStateNormalizer::computeKeyStats(
             $match,
             $scorecardData,

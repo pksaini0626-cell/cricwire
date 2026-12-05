@@ -25,7 +25,31 @@ class LiveEngineSettings extends Page
 
     protected function getHeaderActions(): array
     {
+        $isPollingEnabled = LiveEngineConfig::isEnabled();
+
         return [
+            Action::make('toggleLivePolling')
+                ->label($isPollingEnabled ? 'Pause Live Polling' : 'Resume Live Polling')
+                ->icon($isPollingEnabled ? 'heroicon-o-pause-circle' : 'heroicon-o-play-circle')
+                ->color($isPollingEnabled ? 'danger' : 'success')
+                ->requiresConfirmation()
+                ->modalHeading($isPollingEnabled ? 'Pause Live Polling?' : 'Resume Live Polling?')
+                ->modalDescription(
+                    $isPollingEnabled
+                        ? 'This will immediately stop background live score polling and static syncs so no upstream API calls are made until resumed.'
+                        : 'This will re-enable background live score polling and resume upstream API calls.'
+                )
+                ->action(function () {
+                    $newState = ! LiveEngineConfig::isEnabled();
+                    LiveEngineConfig::set('live_engine_enabled', $newState);
+                    $this->data['live_engine_enabled'] = $newState;
+
+                    Notification::make()
+                        ->title($newState ? 'Live polling resumed.' : 'Live polling paused — API calls stopped.')
+                        ->{$newState ? 'success' : 'warning'}()
+                        ->send();
+                }),
+
             Action::make('syncIccRankings')
                 ->label('Sync ICC Rankings Now')
                 ->icon('heroicon-o-arrow-path')
