@@ -121,29 +121,99 @@
             </section>
         @endif
 
-        <!-- 2. RECENT BALLS SLIDER (Max 24 Balls) -->
+        <!-- 2. RECENT BALLS SLIDER (Last 12 Balls, Grouped by Over, No Visible Scrollbar) -->
         @if(!empty($recentBalls))
-            <section class="rounded-xl bg-[#111B2B] border border-[#253248] px-3 py-2.5">
-                <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-thin pb-0.5">
-                    @foreach(array_slice($recentBalls, 0, 24) as $ball)
+            <style>
+                .cw-recent-balls-strip {
+                    display: flex;
+                    align-items: center;
+                    gap: 6px;
+                    overflow-x: auto;
+                    white-space: nowrap;
+                    padding: 8px 4px;
+                    scrollbar-width: none;
+                    -ms-overflow-style: none;
+                    -webkit-overflow-scrolling: touch;
+                    scroll-snap-type: x proximity;
+                    cursor: grab;
+                    user-select: none;
+                }
+                .cw-recent-balls-strip::-webkit-scrollbar {
+                    display: none;
+                }
+                .cw-recent-balls-strip.is-dragging {
+                    cursor: grabbing;
+                }
+            </style>
+            <section class="rounded-xl bg-[#111B2B] border border-[#253248] px-3 py-1.5">
+                <div
+                    x-data="{
+                        isDown: false,
+                        startX: 0,
+                        startScroll: 0,
+                        onMouseDown(e) {
+                            this.isDown = true;
+                            this.startX = e.pageX - $el.offsetLeft;
+                            this.startScroll = $el.scrollLeft;
+                            $el.classList.add('is-dragging');
+                        },
+                        onMouseMove(e) {
+                            if (!this.isDown) return;
+                            e.preventDefault();
+                            const x = e.pageX - $el.offsetLeft;
+                            const dx = x - this.startX;
+                            $el.scrollLeft = this.startScroll - dx;
+                        },
+                        onMouseUp() {
+                            this.isDown = false;
+                            $el.classList.remove('is-dragging');
+                        },
+                        onWheel(e) {
+                            if (e.deltaY !== 0) {
+                                $el.scrollLeft += e.deltaY;
+                                e.preventDefault();
+                            }
+                        }
+                    }"
+                    @mousedown="onMouseDown($event)"
+                    @mousemove="onMouseMove($event)"
+                    @mouseup="onMouseUp()"
+                    @mouseleave="onMouseUp()"
+                    @wheel="onWheel($event)"
+                    class="cw-recent-balls-strip"
+                >
+                    @foreach($recentBalls as $item)
                         @php
-                            $label = is_array($ball)
-                                ? trim((string) ($ball['display'] ?? $ball['label'] ?? $ball['raw_label'] ?? $ball['value'] ?? $ball['run'] ?? $ball['runs'] ?? '•'))
-                                : trim((string) $ball);
-                            $type = is_array($ball) ? strtolower((string) ($ball['type'] ?? '')) : '';
-                            $upper = strtoupper($label);
-                            $pillClass = match (true) {
-                                $type === 'wicket' || $upper === 'W' || str_starts_with($upper, 'W') && !str_starts_with($upper, 'WD') => 'bg-rose-600 text-white border-rose-500',
-                                $type === 'four' || $upper === '4' => 'bg-blue-600 text-white border-blue-500',
-                                $type === 'six' || $upper === '6' => 'bg-purple-600 text-white border-purple-500',
-                                $type === 'wide' || $type === 'noball' || str_starts_with($upper, 'WD') || str_starts_with($upper, 'NB') => 'bg-orange-600 text-white border-orange-500',
-                                $type === 'dot' || $upper === '0' || $upper === '•' || $upper === '' => 'bg-slate-700 text-slate-300 border-slate-600',
-                                default => 'bg-[#1A2639] text-slate-100 border-[#2D3E58]',
-                            };
+                            $kind = is_array($item) ? ($item['kind'] ?? 'ball') : 'ball';
                         @endphp
-                        <span class="min-w-7 h-7 px-1.5 rounded-full border flex items-center justify-center text-[11px] font-mono font-medium shrink-0 {{ $pillClass }}">
-                            {{ $label !== '' ? $label : '•' }}
-                        </span>
+                        @if($kind === 'over_label')
+                            <span class="rounded-full bg-[#0B1220] border border-[#253248] text-white text-[11px] font-semibold px-2 py-1 shrink-0">
+                                {{ $item['label'] ?? '' }}
+                            </span>
+                        @elseif($kind === 'empty')
+                            <span class="w-8 h-8 rounded-full border border-dashed border-slate-500 shrink-0 inline-block"></span>
+                        @else
+                            @php
+                                $label = is_array($item)
+                                    ? trim((string) ($item['display'] ?? $item['label'] ?? '0'))
+                                    : trim((string) $item);
+                                $type = is_array($item) ? strtolower((string) ($item['type'] ?? '')) : '';
+                                $color = is_array($item) ? strtolower((string) ($item['color'] ?? '')) : '';
+                                $upper = strtoupper($label);
+                                $ballClass = match (true) {
+                                    $type === 'wicket' || $color === 'red' || (str_starts_with($upper, 'W') && !str_starts_with($upper, 'WD')) => 'bg-rose-600 text-white',
+                                    $type === 'wide' || $type === 'noball' || $color === 'orange' || str_starts_with($upper, 'WD') || str_starts_with($upper, 'NB') => 'bg-orange-600 text-white',
+                                    $type === 'legbye' || $type === 'bye' || $color === 'light_grey' || str_starts_with($upper, '=') => 'bg-white text-slate-900 border border-slate-300',
+                                    $type === 'four' || $color === 'blue' || $upper === '4' => 'bg-blue-600 text-white',
+                                    $type === 'six' || $color === 'green' || $upper === '6' => 'bg-emerald-600 text-white',
+                                    $type === 'dot' || $color === 'grey' || $upper === '0' => 'bg-slate-600 text-slate-200',
+                                    default => 'bg-[#1A2639] text-white border border-[#2D3E58]',
+                                };
+                            @endphp
+                            <span class="w-8 h-8 rounded-full flex items-center justify-center text-[13px] font-bold shrink-0 {{ $ballClass }}">
+                                {{ $label !== '' ? $label : '0' }}
+                            </span>
+                        @endif
                     @endforeach
                 </div>
             </section>
@@ -195,9 +265,22 @@
                     ></div>
                 </div>
 
+                <div class="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+                    <span x-show="winProb.fetched_at_ist">
+                        Odds updated: <span class="font-mono text-slate-300" x-text="winProb.fetched_at_ist"></span>
+                        <span x-show="winProb.fetched_at" x-text="' - ' + Math.max(0, Math.floor(Date.now() / 1000) - winProb.fetched_at) + 's ago'"></span>
+                    </span>
+                    <span x-show="winProb.stale_provider === true" class="text-slate-500">
+                        Odds not updating from provider
+                    </span>
+                </div>
+
                 @if(!empty($winModalRow))
                     <div class="flex items-center justify-between pt-2 border-t border-slate-800/80">
-                        <span class="text-xs font-semibold text-slate-200">{{ $winModalRow['team'] }}</span>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-semibold text-slate-200">{{ $winModalRow['team'] }}</span>
+                            <span x-show="winProb.fetched_at_ist" class="text-[10px] text-slate-400 font-mono" x-text="'Updated ' + winProb.fetched_at_ist"></span>
+                        </div>
                         <div class="flex items-center gap-1.5">
                             <span class="px-2.5 py-1 rounded bg-emerald-600 text-white font-mono text-xs font-bold">{{ $winModalRow['min_rate'] }}</span>
                             <span class="px-2.5 py-1 rounded bg-rose-600 text-white font-mono text-xs font-bold">{{ $winModalRow['max_rate'] }}</span>

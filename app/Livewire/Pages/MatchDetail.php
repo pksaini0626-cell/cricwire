@@ -234,19 +234,25 @@ class MatchDetail extends Component
             }
         }
 
-        // Recent balls (max 24, newest first)
+        // Recent balls (last 12 balls, oldest to newest, grouped by over with separators & hollow circles)
         $recentBalls = [];
+        $newestBall = null;
         try {
             if (!empty($commentaryData)) {
-                $recentBalls = MatchStateNormalizer::extractRecentBallsFromCommentary($commentaryData, 24);
+                $recentBalls = MatchStateNormalizer::buildRecentBallsGrouped($commentaryData, 12);
+                $newestFirst = MatchStateNormalizer::extractRecentBallsFromCommentary($commentaryData, 1);
+                $newestBall = $newestFirst[0] ?? null;
             } elseif (is_array($match['recent_balls'] ?? null) && !empty($match['recent_balls'])) {
-                $recentBalls = MatchStateNormalizer::extractRecentBallsFromCommentary($match['recent_balls'], 24);
+                $recentBalls = MatchStateNormalizer::buildRecentBallsGrouped($match['recent_balls'], 12);
+                $newestFirst = MatchStateNormalizer::extractRecentBallsFromCommentary($match['recent_balls'], 1);
+                $newestBall = $newestFirst[0] ?? null;
             } else {
                 $overHistorySource = is_array($match['over_history'] ?? $match['overHistory'] ?? $match['recent_overs'] ?? null)
                     ? ($match['over_history'] ?? $match['overHistory'] ?? $match['recent_overs'])
                     : [];
-                $recentBalls = $apiService->extractRecentBalls([], $overHistorySource, 24);
-                $recentBalls = array_reverse($recentBalls);
+                $rawBalls = $apiService->extractRecentBalls([], $overHistorySource, 12);
+                $recentBalls = array_map(static fn ($b) => is_array($b) ? array_merge($b, ['kind' => 'ball']) : ['kind' => 'ball', 'display' => (string) $b, 'type' => ''], $rawBalls);
+                $newestBall = !empty($rawBalls) ? end($rawBalls) : null;
             }
         } catch (\Throwable $e) {
             $recentBalls = [];
@@ -255,11 +261,10 @@ class MatchDetail extends Component
 
         // Last ball & No-ball free hit detection
         $lastBallLabel = '•';
-        if (!empty($recentBalls)) {
-            $first = reset($recentBalls);
-            $lastBallLabel = is_array($first)
-                ? trim((string) ($first['display'] ?? $first['label'] ?? $first['raw_label'] ?? $first['value'] ?? $first['run'] ?? $first['runs'] ?? '•'))
-                : trim((string) $first);
+        if ($newestBall !== null) {
+            $lastBallLabel = is_array($newestBall)
+                ? trim((string) ($newestBall['display'] ?? $newestBall['label'] ?? $newestBall['raw_label'] ?? $newestBall['value'] ?? $newestBall['run'] ?? $newestBall['runs'] ?? '•'))
+                : trim((string) $newestBall);
             if ($lastBallLabel === '') {
                 $lastBallLabel = '•';
             }
@@ -274,10 +279,11 @@ class MatchDetail extends Component
         $isFinished = $this->isCompleted;
         $isUpcoming = !$isLive && !$isFinished;
 
-        $pollSeconds = $isLive ? match ($formatUpper) {
-            'T20' => \App\Support\LiveEngineConfig::pollIntervalT20(),
-            'TEST' => \App\Support\LiveEngineConfig::pollIntervalTest(),
-            default => \App\Support\LiveEngineConfig::pollIntervalOdi(),
+        $pollSeconds = $isLive ? match ($this->activeTab) {
+            'commentary' => 15,
+            'odds' => 20,
+            'scorecard' => 30,
+            default => 30,
         } : ($tossState['show_toss_banner'] ? 15 : 0);
 
         // Team names

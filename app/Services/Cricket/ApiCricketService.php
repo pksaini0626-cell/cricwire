@@ -277,7 +277,7 @@ class ApiCricketService
 
     /**
      * Get sanitized real-time win probability (%) for a live match.
-     * Cached in Redis for 10 seconds under cricket:redis:win_prob:{eventKey}.
+     * Cached in Redis for 20 seconds under cricket:redis:win_prob:{eventKey}.
      */
     public function getWinProbability(string|int $eventKey): array
     {
@@ -294,12 +294,42 @@ class ApiCricketService
 
         if (!is_array($result) || empty($result[$keyStr]) || !is_array($result[$keyStr])) {
             $unavailable = ['available' => false];
-            $this->redisSetJson($cacheKey, $unavailable, 10);
+            $this->redisSetJson($cacheKey, $unavailable, 20);
             return $unavailable;
         }
 
         $payload = $this->calculateWinProbabilityFromOdds($result[$keyStr]);
-        $this->redisSetJson($cacheKey, $payload, 10);
+        $now = time();
+        $istTime = \Carbon\Carbon::createFromTimestamp($now, 'Asia/Kolkata')->format('H:i:s') . ' IST';
+
+        // Extract raw home/away prices for logging & unchanged-odds detection
+        $market = $result[$keyStr]['Home/Away'] ?? ($result[$keyStr]['3Way Result'] ?? []);
+        $rawHome = is_array($market['Home'] ?? null) ? reset($market['Home']) : null;
+        $rawAway = is_array($market['Away'] ?? null) ? reset($market['Away']) : null;
+
+        // Track how long provider odds have remained identical
+        $trackKey = "cricket:redis:win_prob_track:{$keyStr}";
+        $prevTrack = $this->redisGetJson($trackKey);
+        $sig = "{$rawHome}|{$rawAway}|" . ($payload['home_pct'] ?? '') . '|' . ($payload['away_pct'] ?? '');
+        $unchangedSince = (is_array($prevTrack) && ($prevTrack['sig'] ?? '') === $sig)
+            ? (int) ($prevTrack['since'] ?? $now)
+            : $now;
+        $this->redisSetJson($trackKey, ['sig' => $sig, 'since' => $unchangedSince], 900);
+
+        $payload['fetched_at'] = $now;
+        $payload['fetched_at_ist'] = $istTime;
+        $payload['stale_provider'] = ($now - $unchangedSince) > 300;
+
+        \Illuminate\Support\Facades\Log::info('apicricket.get_odds', [
+            'match_id' => $keyStr,
+            'fetched_at' => $istTime,
+            'raw_home_price' => $rawHome,
+            'raw_away_price' => $rawAway,
+            'calculated_home_pct' => $payload['home_pct'] ?? null,
+            'calculated_away_pct' => $payload['away_pct'] ?? null,
+        ]);
+
+        $this->redisSetJson($cacheKey, $payload, 20);
 
         return $payload;
     }
