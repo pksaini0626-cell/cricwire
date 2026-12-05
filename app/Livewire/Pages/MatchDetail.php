@@ -279,7 +279,7 @@ class MatchDetail extends Component
         $isFinished = $this->isCompleted;
         $isUpcoming = !$isLive && !$isFinished;
 
-        $pollSeconds = $isLive ? match ($this->activeTab) {
+        $pollSeconds = $isLive ? match ($this->tab) {
             'commentary' => 15,
             'odds' => 20,
             'scorecard' => 30,
