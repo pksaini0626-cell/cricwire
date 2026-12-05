@@ -46,7 +46,9 @@
 >
     <x-header />
 
-    <main class="flex-1 w-full max-w-3xl mx-auto px-3 sm:px-5 py-3.5 pb-24 sm:pb-12 space-y-3">
+    <main class="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 py-3.5 pb-24 sm:pb-12">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div class="lg:col-span-8 space-y-3">
         <!-- Top Breadcrumb -->
         <div class="flex items-center justify-between gap-2 text-xs text-slate-400">
             <a href="{{ route('home') }}" wire:navigate class="inline-flex items-center gap-1 hover:text-amber-400 transition">
@@ -126,18 +128,20 @@
                     @foreach(array_slice($recentBalls, 0, 24) as $ball)
                         @php
                             $label = is_array($ball)
-                                ? trim((string) ($ball['label'] ?? $ball['value'] ?? $ball['run'] ?? $ball['runs'] ?? '•'))
+                                ? trim((string) ($ball['display'] ?? $ball['label'] ?? $ball['raw_label'] ?? $ball['value'] ?? $ball['run'] ?? $ball['runs'] ?? '•'))
                                 : trim((string) $ball);
+                            $type = is_array($ball) ? strtolower((string) ($ball['type'] ?? '')) : '';
                             $upper = strtoupper($label);
                             $pillClass = match (true) {
-                                str_contains($upper, 'W') => 'bg-rose-600 text-white border-rose-500',
-                                $upper === '6' => 'bg-emerald-600 text-white border-emerald-500',
-                                $upper === '4' => 'bg-blue-600 text-white border-blue-500',
-                                $upper === '0' || $upper === '•' || $upper === '' => 'bg-slate-800 text-slate-400 border-slate-700',
-                                default => 'bg-slate-800 text-amber-300 border-slate-700',
+                                $type === 'wicket' || $upper === 'W' || str_starts_with($upper, 'W') && !str_starts_with($upper, 'WD') => 'bg-rose-600 text-white border-rose-500',
+                                $type === 'four' || $upper === '4' => 'bg-blue-600 text-white border-blue-500',
+                                $type === 'six' || $upper === '6' => 'bg-purple-600 text-white border-purple-500',
+                                $type === 'wide' || $type === 'noball' || str_starts_with($upper, 'WD') || str_starts_with($upper, 'NB') => 'bg-orange-600 text-white border-orange-500',
+                                $type === 'dot' || $upper === '0' || $upper === '•' || $upper === '' => 'bg-slate-700 text-slate-300 border-slate-600',
+                                default => 'bg-[#1A2639] text-slate-100 border-[#2D3E58]',
                             };
                         @endphp
-                        <span class="w-7 h-7 rounded-full border flex items-center justify-center text-[11px] font-mono font-medium shrink-0 {{ $pillClass }}">
+                        <span class="min-w-7 h-7 px-1.5 rounded-full border flex items-center justify-center text-[11px] font-mono font-medium shrink-0 {{ $pillClass }}">
                             {{ $label !== '' ? $label : '•' }}
                         </span>
                     @endforeach
@@ -190,6 +194,16 @@
                         :style="'width: ' + (winProb.away_pct ?? 0) + '%'"
                     ></div>
                 </div>
+
+                @if(!empty($winModalRow))
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-800/80">
+                        <span class="text-xs font-semibold text-slate-200">{{ $winModalRow['team'] }}</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="px-2.5 py-1 rounded bg-emerald-600 text-white font-mono text-xs font-bold">{{ $winModalRow['min_rate'] }}</span>
+                            <span class="px-2.5 py-1 rounded bg-rose-600 text-white font-mono text-xs font-bold">{{ $winModalRow['max_rate'] }}</span>
+                        </div>
+                    </div>
+                @endif
             </section>
         @endif
 
@@ -206,9 +220,32 @@
                 <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
             </section>
         @endif
-        @elseif($isLive && !$isSecondInnings && $predicted8 !== null && $predicted9 !== null)
-            <section class="rounded-xl bg-[#111B2B] border border-[#253248] px-3.5 py-2.5 text-xs text-slate-300">
-                Predicted score - <span class="font-mono text-amber-400">{{ $predicted8 }} (8 rpo), {{ $predicted9 }} (9 rpo)</span> run per over
+        @elseif(!empty($projectedScore))
+            <section class="rounded-xl bg-[#111B2B] border border-[#253248] px-3.5 py-2.5 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="font-semibold text-slate-200">Projected Score</span>
+                    <span class="text-[11px] text-slate-400">If team continues at this rate</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-center border-collapse">
+                        <thead>
+                            <tr class="text-slate-400 border-b border-slate-800">
+                                <th class="py-1 text-left font-medium">Run Rate</th>
+                                @foreach($projectedScore['columns'] as $col)
+                                    <th class="py-1 font-mono {{ $col['is_crr'] ? 'text-amber-400 font-bold' : '' }}">{{ $col['rate_label'] }}</th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="text-slate-200">
+                                <td class="py-1 text-left font-medium">{{ $projectedScore['total_overs'] }} Overs</td>
+                                @foreach($projectedScore['columns'] as $col)
+                                    <td class="py-1 font-mono {{ $col['is_crr'] ? 'text-amber-400 font-bold' : '' }}">{{ $col['projected'] }}</td>
+                                @endforeach
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </section>
 
         @if($isFinished && $momText !== '')
@@ -603,6 +640,99 @@
                 <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
             </section>
         @endif
+            </div>
+
+            <!-- RIGHT SIDEBAR (4 cols sticky on desktop, stacked below on mobile) -->
+            <aside class="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
+                <!-- 1. Key Stats Card -->
+                <section class="rounded-2xl bg-[#111B2B] border border-[#253248] p-4 space-y-3">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Key Stats</h3>
+
+                    @if(!empty($keyStats['partnership']))
+                        <div class="pt-2 border-t border-slate-800/80 space-y-1">
+                            <div class="text-xs font-semibold text-slate-200">
+                                Partnership: <span class="font-mono text-amber-400">{{ $keyStats['partnership'] }}</span>
+                            </div>
+                            @if(!empty($keyStats['partnership_batters']))
+                                <div class="text-[11px] text-slate-400">{{ $keyStats['partnership_batters'] }}</div>
+                            @endif
+                        </div>
+                    @endif
+
+                    <div class="pt-2 border-t border-slate-800/80 space-y-1">
+                        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Last Wicket</div>
+                        <div class="text-xs text-slate-200">{{ $keyStats['last_wicket'] ?? 'No wicket fallen yet' }}</div>
+                    </div>
+
+                    <div class="pt-2 border-t border-slate-800/80 space-y-1">
+                        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Toss</div>
+                        <div class="text-xs text-slate-200">{{ $keyStats['toss'] ?? 'Toss awaited' }}</div>
+                    </div>
+
+                    @if(!empty($keyStats['projected']))
+                        <div class="pt-2 border-t border-slate-800/80 space-y-2">
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="font-semibold text-slate-200">Projected Score</span>
+                                <span class="text-[11px] text-slate-400">at current run rate</span>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-xs text-center border-collapse">
+                                    <thead>
+                                        <tr class="text-slate-400 border-b border-slate-800">
+                                            <th class="py-1 text-left font-medium">Run Rate</th>
+                                            @foreach($keyStats['projected']['columns'] as $col)
+                                                <th class="py-1 font-mono {{ $col['is_crr'] ? 'text-amber-400 font-bold' : '' }}">{{ $col['rate_label'] }}</th>
+                                            @endforeach
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr class="text-slate-200">
+                                            <td class="py-1 text-left font-medium">{{ $keyStats['projected']['total_overs'] }} Overs</td>
+                                            @foreach($keyStats['projected']['columns'] as $col)
+                                                <td class="py-1 font-mono {{ $col['is_crr'] ? 'text-amber-400 font-bold' : '' }}">{{ $col['projected'] }}</td>
+                                            @endforeach
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    @endif
+                </section>
+
+                <!-- 2. Download App Card -->
+                <section class="rounded-2xl bg-[#111B2B] border border-[#253248] p-4 space-y-3">
+                    <div class="flex items-center gap-3">
+                        <img src="{{ asset('images/cricwire-logo.png') }}" alt="Cricwire" class="w-10 h-10 rounded-xl object-contain bg-slate-900 p-1 border border-slate-800 shrink-0" onerror="this.style.display='none'">
+                        <div>
+                            <h3 class="text-sm font-bold text-white">Download the App</h3>
+                            <p class="text-xs text-slate-400">Live scores, commentary and alerts on the go.</p>
+                        </div>
+                    </div>
+                    <div class="inline-flex items-center px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30 text-xs font-semibold">
+                        Coming Soon
+                    </div>
+                </section>
+
+                <!-- 3. Follow Us Card -->
+                <section class="rounded-2xl bg-[#111B2B] border border-[#253248] p-4 space-y-3">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Follow Us</h3>
+                    <div class="flex flex-col gap-2.5 text-xs">
+                        <a href="https://www.youtube.com/@cricwire.official" target="_blank" rel="noopener noreferrer" class="flex items-center space-x-2 text-slate-300 hover:text-red-400 transition">
+                            <span class="w-5 h-5 rounded bg-red-600 flex items-center justify-center text-[10px] text-white font-bold">▶</span>
+                            <span class="font-medium">YouTube</span>
+                        </a>
+                        <a href="https://instagram.com/cricwire.in" target="_blank" rel="noopener noreferrer" class="flex items-center space-x-2 text-slate-300 hover:text-pink-400 transition">
+                            <span class="w-5 h-5 rounded bg-gradient-to-tr from-yellow-500 via-pink-500 to-purple-600 flex items-center justify-center text-[10px] text-white">📸</span>
+                            <span class="font-medium">Instagram</span>
+                        </a>
+                        <a href="https://t.me/cricwireofficial" target="_blank" rel="noopener noreferrer" class="flex items-center space-x-2 text-slate-300 hover:text-sky-400 transition">
+                            <span class="w-5 h-5 rounded bg-sky-500 flex items-center justify-center text-[10px] text-white font-bold">✈️</span>
+                            <span class="font-medium">Telegram</span>
+                        </a>
+                    </div>
+                </section>
+            </aside>
+        </div>
     </main>
 
     <x-footer />

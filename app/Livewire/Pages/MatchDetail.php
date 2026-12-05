@@ -233,16 +233,20 @@ class MatchDetail extends Component
             }
         }
 
-        // Recent balls (max 24)
+        // Recent balls (max 24, newest first)
         $recentBalls = [];
         try {
-            $recentSource = !empty($commentaryData)
-                ? $commentaryData
-                : (is_array($match['recent_balls'] ?? null) ? $match['recent_balls'] : []);
-            $overHistorySource = is_array($match['over_history'] ?? $match['overHistory'] ?? $match['recent_overs'] ?? null)
-                ? ($match['over_history'] ?? $match['overHistory'] ?? $match['recent_overs'])
-                : [];
-            $recentBalls = $apiService->extractRecentBalls($recentSource, $overHistorySource, 24);
+            if (!empty($commentaryData)) {
+                $recentBalls = MatchStateNormalizer::extractRecentBallsFromCommentary($commentaryData, 24);
+            } elseif (is_array($match['recent_balls'] ?? null) && !empty($match['recent_balls'])) {
+                $recentBalls = MatchStateNormalizer::extractRecentBallsFromCommentary($match['recent_balls'], 24);
+            } else {
+                $overHistorySource = is_array($match['over_history'] ?? $match['overHistory'] ?? $match['recent_overs'] ?? null)
+                    ? ($match['over_history'] ?? $match['overHistory'] ?? $match['recent_overs'])
+                    : [];
+                $recentBalls = $apiService->extractRecentBalls([], $overHistorySource, 24);
+                $recentBalls = array_reverse($recentBalls);
+            }
         } catch (\Throwable $e) {
             $recentBalls = [];
         }
@@ -251,10 +255,10 @@ class MatchDetail extends Component
         // Last ball & No-ball free hit detection
         $lastBallLabel = '•';
         if (!empty($recentBalls)) {
-            $last = end($recentBalls);
-            $lastBallLabel = is_array($last)
-                ? trim((string) ($last['label'] ?? $last['value'] ?? $last['run'] ?? $last['runs'] ?? '•'))
-                : trim((string) $last);
+            $first = reset($recentBalls);
+            $lastBallLabel = is_array($first)
+                ? trim((string) ($first['display'] ?? $first['label'] ?? $first['raw_label'] ?? $first['value'] ?? $first['run'] ?? $first['runs'] ?? '•'))
+                : trim((string) $first);
             if ($lastBallLabel === '') {
                 $lastBallLabel = '•';
             }
@@ -322,24 +326,49 @@ class MatchDetail extends Component
                 $b = (int) $m[1];
                 $overPending = intdiv($b, 6) . '.' . ($b % 6);
             }
-        } elseif ($isLive && !$isSecondInnings && !$isTestMatch) {
-            $maxOvers = str_contains($formatUpper, 'ODI') ? 50 : (str_contains($formatUpper, 'T10') ? 10 : 20);
-            $curRuns = 0;
-            $curOversFloat = 0.0;
-            if (preg_match('/(\d+)(?:\/\d+)?\s*\((\d+(?:\.\d+)?)\)/', $scoreA ?: $scoreB, $m)) {
-                $curRuns = (int) $m[1];
-                $parts = explode('.', $m[2]);
-                $curOversFloat = (int) $parts[0] + (((int) ($parts[1] ?? 0)) / 6);
-            }
-            $remOvers = max(0, $maxOvers - $curOversFloat);
-            if ($remOvers > 0) {
-                $predicted8 = (int) round($curRuns + ($remOvers * 8));
-                $predicted9 = (int) round($curRuns + ($remOvers * 9));
-            }
         }
 
+        // Projected Score (1st innings limited overs only)
+        $projectedScore = null;
+        if ($isLive && !$isSecondInnings && !$isTestMatch) {
+            $curRuns = 0;
+            $curOversStr = '';
+            if (preg_match('/(\d+)(?:\/\d+)?\s*\((\d+(?:\.\d+)?)\)/', $scoreA ?: $scoreB, $m)) {
+                $curRuns = (int) $m[1];
+                $curOversStr = $m[2];
+            }
+            $projectedScore = MatchStateNormalizer::computeProjectedScore(
+                $curRuns,
+                $curOversStr,
+                $formatUpper,
+                $isSecondInnings,
+                $isFinished
+            );
+        }
+
+        // Win Modal Row
+        $winProb = is_array($match['win_probability'] ?? null) ? $match['win_probability'] : [];
+        $winModalRow = MatchStateNormalizer::computeWinModalRow(
+            isset($winProb['home_odds']) ? (float) $winProb['home_odds'] : null,
+            isset($winProb['away_odds']) ? (float) $winProb['away_odds'] : null,
+            $teamAShort,
+            $teamBShort
+        );
+
+        // Key Stats
+        $tossRaw = (string) ($matchFacts['toss'] ?? $match['toss'] ?? '');
+        $keyStats = MatchStateNormalizer::computeKeyStats(
+            $match,
+            $scorecardData,
+            $liveBatters,
+            $tossRaw,
+            $projectedScore
+        );
+
         // Partnership
-        $partnershipText = trim((string) ($match['partnership'] ?? $match['current_partnership'] ?? ''));
+        $partnershipText = $keyStats['partnership'] !== ''
+            ? $keyStats['partnership']
+            : trim((string) ($match['partnership'] ?? $match['current_partnership'] ?? ''));
 
         // Points Table (if available in match/series)
         $pointsTable = is_array($match['points_table'] ?? null) ? $match['points_table'] : [];
@@ -378,6 +407,9 @@ class MatchDetail extends Component
             'overPending' => $overPending,
             'predicted8' => $predicted8,
             'predicted9' => $predicted9,
+            'projectedScore' => $projectedScore,
+            'winModalRow' => $winModalRow,
+            'keyStats' => $keyStats,
             'pollSeconds' => $pollSeconds,
             'teamAName' => $teamAName,
             'teamBName' => $teamBName,

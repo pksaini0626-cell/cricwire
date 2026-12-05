@@ -374,6 +374,8 @@ class ApiCricketService
             'home_pct' => $homePct,
             'draw_pct' => $drawPct,
             'away_pct' => $awayPct,
+            'home_odds' => $homeAvg,
+            'away_odds' => $awayAvg,
             'updated_at' => now('Asia/Kolkata')->format('h:i:s A'),
         ];
     }

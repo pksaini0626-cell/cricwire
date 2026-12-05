@@ -492,4 +492,400 @@ class MatchStateNormalizer
     {
         return in_array($status, ['Live', 'Live-Stumps', 'Live-Interval', 'Live-Rain'], true);
     }
+
+    /**
+     * Parse a single commentary delivery into display label, type, and runs_value.
+     *
+     * @return array{display: string, type: string, runs_value: int}
+     */
+    public static function parseBallOutcome(array $comment): array
+    {
+        $runsRaw = trim((string) ($comment['runs'] ?? $comment['run'] ?? ''));
+        $post = trim((string) ($comment['post'] ?? $comment['text'] ?? $comment['commentary'] ?? $comment['comm'] ?? $comment['description'] ?? $comment['title'] ?? ''));
+        $postLower = strtolower($post);
+
+        // 1. Wicket
+        if (preg_match('/\b(out|caught|bowled|lbw|run\s+out|stumped|hit\s+wicket)\b/i', $postLower)) {
+            $runsValue = 0;
+            if (preg_match('/(\d+)\s*runs?\b/i', $postLower, $m)) {
+                $runsValue = (int) $m[1];
+            } elseif ($runsRaw !== '' && is_numeric($runsRaw)) {
+                $runsValue = (int) $runsRaw;
+            }
+
+            return [
+                'display' => 'W',
+                'type' => 'wicket',
+                'runs_value' => $runsValue,
+            ];
+        }
+
+        // 2. Wide
+        if (str_contains($postLower, 'wide')) {
+            $extra = 0;
+            if (preg_match('/(\d+)\s*runs?\b/i', $postLower, $m)) {
+                $extra = (int) $m[1];
+            } elseif ($runsRaw !== '' && is_numeric($runsRaw) && (int) $runsRaw > 1) {
+                $extra = (int) $runsRaw - 1;
+            }
+
+            return [
+                'display' => $extra > 0 ? "Wd+{$extra}" : 'Wd',
+                'type' => 'wide',
+                'runs_value' => 1 + $extra,
+            ];
+        }
+
+        // 3. No ball
+        if (str_contains($postLower, 'no ball') || str_contains($postLower, 'no-ball')) {
+            $extra = 0;
+            if (str_contains($post, 'FOUR') || str_contains($post, 'Four') || str_contains($postLower, '4 runs')) {
+                $extra = 4;
+            } elseif (str_contains($post, 'SIX') || str_contains($post, 'Six') || str_contains($postLower, '6 runs')) {
+                $extra = 6;
+            } elseif (preg_match('/(\d+)\s*runs?\b/i', $postLower, $m)) {
+                $extra = (int) $m[1];
+            } elseif ($runsRaw !== '' && is_numeric($runsRaw) && (int) $runsRaw > 1) {
+                $extra = (int) $runsRaw - 1;
+            }
+
+            return [
+                'display' => $extra > 0 ? "Nb+{$extra}" : 'Nb',
+                'type' => 'noball',
+                'runs_value' => 1 + $extra,
+            ];
+        }
+
+        // 4. Four
+        if (str_contains($post, 'FOUR') || str_contains($post, 'Four') || str_contains($postLower, '4 runs') || $runsRaw === '4') {
+            return [
+                'display' => '4',
+                'type' => 'four',
+                'runs_value' => 4,
+            ];
+        }
+
+        // 5. Six
+        if (str_contains($post, 'SIX') || str_contains($post, 'Six') || str_contains($postLower, '6 runs') || $runsRaw === '6') {
+            return [
+                'display' => '6',
+                'type' => 'six',
+                'runs_value' => 6,
+            ];
+        }
+
+        // 6. Leg bye / Bye
+        if (str_contains($postLower, 'leg bye') || str_contains($postLower, 'bye')) {
+            $isLegBye = str_contains($postLower, 'leg bye');
+            $suffix = $isLegBye ? 'lb' : 'b';
+            $runsValue = 0;
+            if (preg_match('/(\d+)\s*(?:leg\s+byes?|byes?)\b/i', $postLower, $m)) {
+                $runsValue = (int) $m[1];
+            } elseif ($runsRaw !== '' && is_numeric($runsRaw)) {
+                $runsValue = (int) $runsRaw;
+            }
+
+            return [
+                'display' => $runsValue > 0 ? "{$runsValue}{$suffix}" : $suffix,
+                'type' => $isLegBye ? 'legbye' : 'bye',
+                'runs_value' => $runsValue,
+            ];
+        }
+
+        // 7. Use runs field as integer
+        if ($runsRaw !== '' && is_numeric($runsRaw)) {
+            $val = (int) $runsRaw;
+
+            return [
+                'display' => (string) $val,
+                'type' => $val === 0 ? 'dot' : 'run',
+                'runs_value' => $val,
+            ];
+        }
+
+        // 8. Parse number from post
+        if (str_contains($postLower, 'no run')) {
+            return [
+                'display' => '0',
+                'type' => 'dot',
+                'runs_value' => 0,
+            ];
+        }
+        if (preg_match('/(\d+)\s*runs?\b/i', $postLower, $m)) {
+            $val = (int) $m[1];
+
+            return [
+                'display' => (string) $val,
+                'type' => $val === 0 ? 'dot' : 'run',
+                'runs_value' => $val,
+            ];
+        }
+
+        return [
+            'display' => '0',
+            'type' => 'dot',
+            'runs_value' => 0,
+        ];
+    }
+
+    /**
+     * Extract newest-first recent balls (max $limit) from commentary items.
+     */
+    public static function extractRecentBallsFromCommentary(array $commentaryData, int $limit = 24): array
+    {
+        $balls = [];
+        foreach ($commentaryData as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $outcome = self::parseBallOutcome($item);
+            $balls[] = [
+                'display' => $outcome['display'],
+                'label' => $outcome['display'],
+                'type' => $outcome['type'],
+                'runs_value' => $outcome['runs_value'],
+                'over' => (string) ($item['over'] ?? $item['overs'] ?? ''),
+                'ball' => (string) ($item['ball'] ?? ''),
+            ];
+            if (count($balls) >= $limit) {
+                break;
+            }
+        }
+
+        return $balls;
+    }
+
+    /**
+     * Compute Win Modal Row for the favourite team (decimal odds < 2.0).
+     * Returns ['team' => string, 'min_rate' => int, 'max_rate' => int] or null.
+     */
+    public static function computeWinModalRow(?float $homeOdds, ?float $awayOdds, string $teamAShort, string $teamBShort): ?array
+    {
+        if ($homeOdds === null || $awayOdds === null || $homeOdds <= 1.0 || $awayOdds <= 1.0) {
+            return null;
+        }
+
+        if ($homeOdds < $awayOdds) {
+            $favTeam = $teamAShort;
+            $favOdds = $homeOdds;
+        } elseif ($awayOdds < $homeOdds) {
+            $favTeam = $teamBShort;
+            $favOdds = $awayOdds;
+        } else {
+            return null;
+        }
+
+        if ($favOdds >= 2.0) {
+            return null;
+        }
+
+        $minRate = (int) round(($favOdds - 1.0) * 100);
+        $maxRate = $minRate + 2;
+
+        return [
+            'team' => $favTeam,
+            'min_rate' => $minRate,
+            'max_rate' => $maxRate,
+        ];
+    }
+
+    /**
+     * Compute Projected Score for 1st innings of limited-overs matches (ODI / T20 / T10).
+     * Returns null for 2nd innings, Test/FC, or finished matches.
+     */
+    public static function computeProjectedScore(
+        int $currentRuns,
+        string $oversStr,
+        string $format,
+        bool $isSecondInnings,
+        bool $isFinished
+    ): ?array {
+        if ($isSecondInnings || $isFinished) {
+            return null;
+        }
+
+        $fmt = strtoupper(trim($format));
+        if (str_contains($fmt, 'TEST') || str_contains($fmt, 'FIRST-CLASS') || str_contains($fmt, 'FC')) {
+            return null;
+        }
+
+        if (str_contains($fmt, 'T10')) {
+            $totalOvers = 10;
+            $fixedRates = [8.0, 10.0, 12.0];
+        } elseif (str_contains($fmt, 'ODI') || str_contains($fmt, '50') || str_contains($fmt, 'LIST A')) {
+            $totalOvers = 50;
+            $fixedRates = [2.0, 3.0, 4.0];
+        } else {
+            // Default to T20
+            $totalOvers = 20;
+            $fixedRates = [6.0, 8.0, 10.0];
+        }
+
+        $oversClean = trim($oversStr);
+        $oversInt = 0;
+        $ballsPart = 0;
+        if (str_contains($oversClean, '.')) {
+            [$o, $b] = explode('.', $oversClean, 2);
+            $oversInt = (int) $o;
+            $ballsPart = min(5, max(0, (int) $b));
+        } else {
+            $oversInt = (int) $oversClean;
+        }
+
+        $ballsBowled = ($oversInt * 6) + $ballsPart;
+        if ($ballsBowled <= 0) {
+            return null;
+        }
+
+        $totalBalls = $totalOvers * 6;
+        $remainingBalls = max(0, $totalBalls - $ballsBowled);
+        $oversDecimalForCalc = $ballsBowled / 6.0;
+        $crr = $currentRuns / $oversDecimalForCalc;
+        $crrDisplay = number_format(round($crr, 2), 2, '.', '');
+
+        $columns = [
+            [
+                'rate_label' => $crrDisplay . '*',
+                'is_crr' => true,
+                'projected' => (int) floor($crr * $totalOvers),
+            ],
+        ];
+
+        foreach ($fixedRates as $rate) {
+            $columns[] = [
+                'rate_label' => number_format($rate, 2, '.', ''),
+                'is_crr' => false,
+                'projected' => (int) floor($currentRuns + ($rate * ($remainingBalls / 6.0))),
+            ];
+        }
+
+        return [
+            'total_overs' => $totalOvers,
+            'crr' => $crrDisplay,
+            'columns' => $columns,
+        ];
+    }
+
+    /**
+     * Compute Key Stats sidebar data: Partnership, Last Wicket, Toss, Projected Score.
+     */
+    public static function computeKeyStats(
+        array $match,
+        array $scorecardData,
+        array $liveBatters,
+        string $tossText,
+        ?array $projectedScore
+    ): array {
+        $inningsList = is_array($scorecardData['innings'] ?? null) ? $scorecardData['innings'] : [];
+        $currentInning = !empty($inningsList) ? end($inningsList) : [];
+        $fowList = is_array($currentInning['fall_of_wickets'] ?? null)
+            ? $currentInning['fall_of_wickets']
+            : (is_array($match['fall_of_wickets'] ?? null) ? $match['fall_of_wickets'] : []);
+        $battingList = is_array($currentInning['batting'] ?? null) ? $currentInning['batting'] : [];
+
+        $oversToBalls = static function (string $ov): int {
+            $ov = trim($ov);
+            if ($ov === '') {
+                return 0;
+            }
+            if (str_contains($ov, '.')) {
+                [$o, $b] = explode('.', $ov, 2);
+
+                return ((int) $o * 6) + min(5, max(0, (int) $b));
+            }
+
+            return (int) $ov * 6;
+        };
+
+        $curRuns = (int) ($match['current_runs'] ?? $currentInning['runs'] ?? 0);
+        $curOvers = (string) ($match['current_overs'] ?? $currentInning['overs'] ?? '');
+        $curBalls = $oversToBalls($curOvers);
+
+        // 1. Partnership
+        $partRuns = null;
+        $partBalls = null;
+        if (empty($fowList) && ($curRuns > 0 || $curBalls > 0)) {
+            $partRuns = $curRuns;
+            $partBalls = $curBalls;
+        } elseif (!empty($fowList) && $curRuns > 0) {
+            $lastFow = end($fowList);
+            $fowScoreStr = (string) ($lastFow['score'] ?? '');
+            $fowRuns = (int) explode('/', $fowScoreStr)[0];
+            $fowBalls = $oversToBalls((string) ($lastFow['over'] ?? $lastFow['overs'] ?? ''));
+            if ($curRuns >= $fowRuns && $curBalls >= $fowBalls) {
+                $partRuns = $curRuns - $fowRuns;
+                $partBalls = $curBalls - $fowBalls;
+            }
+        }
+
+        if ($partRuns === null && !empty($liveBatters)) {
+            $sumR = 0;
+            $sumB = 0;
+            foreach ($liveBatters as $b) {
+                $sumR += (int) ($b['runs'] ?? 0);
+                $sumB += (int) ($b['balls'] ?? 0);
+            }
+            $partRuns = $sumR;
+            $partBalls = $sumB;
+        }
+
+        $batterParts = [];
+        foreach (array_slice($liveBatters, 0, 2) as $b) {
+            $name = trim((string) ($b['name'] ?? ''));
+            if ($name !== '') {
+                $batterParts[] = "{$name} " . (int) ($b['runs'] ?? 0) . '(' . (int) ($b['balls'] ?? 0) . ')';
+            }
+        }
+
+        $partnershipText = $partRuns !== null ? "{$partRuns} ({$partBalls})" : '';
+        $partnershipBatters = implode(', ', $batterParts);
+
+        // 2. Last Wicket
+        $lastWicketText = 'No wicket fallen yet';
+        if (!empty($fowList)) {
+            $lastFow = end($fowList);
+            $player = trim((string) ($lastFow['balwer'] ?? $lastFow['player'] ?? $lastFow['name'] ?? ''));
+            $dismissal = trim((string) ($lastFow['batsman'] ?? $lastFow['dismissal'] ?? ''));
+            $fowScore = trim((string) ($lastFow['score'] ?? ''));
+            $fowOver = trim((string) ($lastFow['over'] ?? $lastFow['overs'] ?? ''));
+
+            $runsBallsStr = '';
+            if ($player !== '' && !empty($battingList)) {
+                foreach ($battingList as $bat) {
+                    $batName = trim((string) ($bat['name'] ?? $bat['batsman'] ?? ''));
+                    if ($batName !== '' && (strcasecmp($batName, $player) === 0 || str_contains(strtolower($batName), strtolower($player)))) {
+                        $r = $bat['runs'] ?? $bat['R'] ?? null;
+                        $b = $bat['balls'] ?? $bat['B'] ?? null;
+                        if ($r !== null && $b !== null) {
+                            $runsBallsStr = "{$r}({$b})";
+                        }
+                        break;
+                    }
+                }
+            }
+
+            $parts = array_filter([$player, $dismissal, $runsBallsStr], fn ($v) => $v !== '');
+            $left = implode(' ', $parts);
+            $right = trim(($fowScore !== '' ? $fowScore : '') . ($fowOver !== '' ? " in {$fowOver} ov" : ''));
+            if ($left !== '' && $right !== '') {
+                $lastWicketText = "{$left} - {$right}";
+            } elseif ($left !== '' || $right !== '') {
+                $lastWicketText = $left !== '' ? $left : $right;
+            }
+        }
+
+        // 3. Toss
+        $tossClean = trim($tossText);
+        if ($tossClean === '' || stripos($tossClean, 'yet to take place') !== false) {
+            $tossClean = 'Toss awaited';
+        }
+
+        return [
+            'partnership' => $partnershipText,
+            'partnership_batters' => $partnershipBatters,
+            'last_wicket' => $lastWicketText,
+            'toss' => $tossClean,
+            'projected' => $projectedScore,
+        ];
+    }
 }
