@@ -540,8 +540,8 @@ class MatchStateNormalizer
         $post = trim((string) ($comment['post'] ?? $comment['text'] ?? $comment['commentary'] ?? $comment['comm'] ?? $comment['description'] ?? $comment['title'] ?? ''));
         $postLower = strtolower($post);
 
-        // 1. Wicket
-        if (preg_match('/\b(out|caught|bowled|lbw|run\s+out|stumped|hit\s+wicket)\b/i', $postLower)) {
+        // 1. Wicket (strictly word boundary \bOUT\b)
+        if (preg_match('/\bOUT\b/i', $post)) {
             $runsValue = 0;
             if (preg_match('/run\s+out\s*\((\d+)\)/i', $postLower, $m)) {
                 $runsValue = (int) $m[1];
@@ -561,13 +561,12 @@ class MatchStateNormalizer
 
         // 2. Wide
         if (str_contains($postLower, 'wide')) {
+            $runsInt = ($runsRaw !== '' && is_numeric($runsRaw)) ? (int) $runsRaw : 1;
             $extra = 0;
-            if (str_contains($postLower, 'four')) {
-                $extra = 4;
+            if ($runsInt > 1) {
+                $extra = $runsInt - 1;
             } elseif (preg_match('/(\d+)\s*runs?\b/i', $postLower, $m)) {
                 $extra = (int) $m[1];
-            } elseif ($runsRaw !== '' && is_numeric($runsRaw) && (int) $runsRaw > 1) {
-                $extra = (int) $runsRaw - 1;
             }
 
             return [
@@ -580,15 +579,16 @@ class MatchStateNormalizer
 
         // 3. No ball
         if (str_contains($postLower, 'no ball') || str_contains($postLower, 'no-ball')) {
+            $runsInt = ($runsRaw !== '' && is_numeric($runsRaw)) ? (int) $runsRaw : 1;
             $extra = 0;
-            if (str_contains($postLower, 'four') || str_contains($postLower, '4 runs')) {
+            if ($runsInt > 1) {
+                $extra = $runsInt - 1;
+            } elseif (str_contains($postLower, 'four') || str_contains($postLower, '4 runs')) {
                 $extra = 4;
             } elseif (str_contains($postLower, 'six') || str_contains($postLower, '6 runs')) {
                 $extra = 6;
             } elseif (preg_match('/(\d+)\s*runs?\b/i', $postLower, $m)) {
                 $extra = (int) $m[1];
-            } elseif ($runsRaw !== '' && is_numeric($runsRaw) && (int) $runsRaw > 1) {
-                $extra = (int) $runsRaw - 1;
             }
 
             return [
@@ -602,14 +602,14 @@ class MatchStateNormalizer
         // 4. Leg bye
         if (str_contains($postLower, 'leg bye')) {
             $runsValue = 0;
-            if (preg_match('/(\d+)\s*(?:leg\s+byes?|runs?)\b/i', $postLower, $m)) {
-                $runsValue = (int) $m[1];
-            } elseif ($runsRaw !== '' && is_numeric($runsRaw)) {
+            if ($runsRaw !== '' && is_numeric($runsRaw) && (int) $runsRaw > 0) {
                 $runsValue = (int) $runsRaw;
+            } elseif (preg_match('/(\d+)\s*(?:leg\s+byes?|runs?)\b/i', $postLower, $m)) {
+                $runsValue = (int) $m[1];
             }
 
             return [
-                'display' => $runsValue > 0 ? "={$runsValue}" : '=1',
+                'display' => $runsValue > 0 ? "{$runsValue}lb" : '1lb',
                 'type' => 'legbye',
                 'color' => 'light_grey',
                 'runs_value' => $runsValue,
@@ -619,14 +619,14 @@ class MatchStateNormalizer
         // 5. Bye (but not leg bye)
         if (str_contains($postLower, 'bye')) {
             $runsValue = 0;
-            if (preg_match('/(\d+)\s*(?:byes?|runs?)\b/i', $postLower, $m)) {
-                $runsValue = (int) $m[1];
-            } elseif ($runsRaw !== '' && is_numeric($runsRaw)) {
+            if ($runsRaw !== '' && is_numeric($runsRaw) && (int) $runsRaw > 0) {
                 $runsValue = (int) $runsRaw;
+            } elseif (preg_match('/(\d+)\s*(?:byes?|runs?)\b/i', $postLower, $m)) {
+                $runsValue = (int) $m[1];
             }
 
             return [
-                'display' => $runsValue > 0 ? "={$runsValue}" : '=1',
+                'display' => $runsValue > 0 ? "{$runsValue}b" : '1b',
                 'type' => 'bye',
                 'color' => 'light_grey',
                 'runs_value' => $runsValue,
@@ -720,6 +720,7 @@ class MatchStateNormalizer
                 'over' => $parsed['overs'],
                 'overs_int' => $parsed['overs_int'],
                 'ball_in_over' => $parsed['ball_in_over'],
+                'innings' => $parsed['innings'],
                 'ball' => (string) ($item['ball'] ?? ''),
             ];
             if (count($balls) >= $limit) {
@@ -728,6 +729,53 @@ class MatchStateNormalizer
         }
 
         return $balls;
+    }
+
+    /**
+     * Format a team's score with overs in "156/4 (38.4)" format, never appending "(0)" or "(0.0)".
+     */
+    public static function formatScoreWithOvers(string $score, array $match, string $side = 'home', array $commentaryData = []): string
+    {
+        $score = trim($score);
+        if ($score === '') {
+            return '';
+        }
+
+        // If score already has non-zero overs in parentheses, keep it
+        if (preg_match('/\(([\d.]+)\)/', $score, $m) && (float) $m[1] > 0) {
+            return $score;
+        }
+
+        $overs = '';
+
+        // 1. Try event_service_home / event_service_away
+        $serviceField = $side === 'home'
+            ? (string) ($match['event_service_home'] ?? '')
+            : (string) ($match['event_service_away'] ?? '');
+        if ($serviceField !== '' && preg_match('/\(([\d.]+)\)/', $serviceField, $m) && (float) $m[1] > 0) {
+            $overs = $m[1];
+        }
+
+        // 2. Try extra.total if available
+        if ($overs === '' && !empty($match['extra']['total'])) {
+            $extraTotal = (string) $match['extra']['total'];
+            if (preg_match('/\(([\d.]+)\)/', $extraTotal, $m) && (float) $m[1] > 0) {
+                $overs = $m[1];
+            }
+        }
+
+        // 3. Fallback to last commentary overs
+        if ($overs === '' && !empty($commentaryData)) {
+            $first = reset($commentaryData);
+            if (is_array($first)) {
+                $commOver = trim((string) ($first['overs'] ?? $first['over'] ?? ''));
+                if ($commOver !== '' && is_numeric($commOver) && (float) $commOver > 0) {
+                    $overs = $commOver;
+                }
+            }
+        }
+
+        return $overs !== '' ? "{$score} ({$overs})" : $score;
     }
 
     /**
@@ -742,6 +790,15 @@ class MatchStateNormalizer
             return [];
         }
 
+        // Filter to only the current (newest) innings so different innings are never mixed
+        $currentInnings = trim((string) ($newestFirst[0]['innings'] ?? ''));
+        if ($currentInnings !== '') {
+            $newestFirst = array_values(array_filter(
+                $newestFirst,
+                static fn (array $b): bool => trim((string) ($b['innings'] ?? '')) === '' || trim((string) ($b['innings'] ?? '')) === $currentInnings
+            ));
+        }
+
         // Order left to right: Oldest to Newest
         $chronological = array_reverse($newestFirst);
 
@@ -753,7 +810,7 @@ class MatchStateNormalizer
         foreach ($chronological as $ball) {
             $overInt = $ball['overs_int'] ?? null;
 
-            if ($overInt !== null && $prevOver !== null && $overInt !== $prevOver) {
+            if ($overInt !== null && $overInt !== $prevOver) {
                 $grouped[] = [
                     'kind' => 'over_label',
                     'over' => $overInt,

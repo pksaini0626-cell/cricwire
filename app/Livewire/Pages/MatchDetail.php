@@ -314,8 +314,18 @@ class MatchDetail extends Component
             && (((float) ($sessionMin ?? 0) > 0) || ((float) ($sessionMax ?? 0) > 0));
 
         // 1st vs 2nd innings context
-        $scoreA = trim((string) ($match['score_a'] ?? $match['team_a_scores'] ?? ''));
-        $scoreB = trim((string) ($match['score_b'] ?? $match['team_b_scores'] ?? ''));
+        $scoreA = MatchStateNormalizer::formatScoreWithOvers(
+            trim((string) ($match['score_a'] ?? $match['team_a_scores'] ?? '')),
+            $match,
+            'home',
+            $commentaryData
+        );
+        $scoreB = MatchStateNormalizer::formatScoreWithOvers(
+            trim((string) ($match['score_b'] ?? $match['team_b_scores'] ?? '')),
+            $match,
+            'away',
+            $commentaryData
+        );
         $isSecondInnings = $scoreA !== '' && $scoreB !== '';
         $runNeeded = null;
         $overPending = null;
