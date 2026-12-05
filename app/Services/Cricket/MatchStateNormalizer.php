@@ -494,9 +494,45 @@ class MatchStateNormalizer
     }
 
     /**
-     * Parse a single commentary delivery into display label, type, and runs_value.
+     * Parse a single commentary delivery into over/ball metadata and display outcome.
      *
-     * @return array{display: string, type: string, runs_value: int}
+     * @return array{display: string, type: string, color: string, runs_value: int, overs_int: int|null, ball_in_over: int|null, overs: string, post: string, innings: string}
+     */
+    public static function parseBall(array $comment): array
+    {
+        $runsRaw = trim((string) ($comment['runs'] ?? $comment['run'] ?? ''));
+        $post = trim((string) ($comment['post'] ?? $comment['text'] ?? $comment['commentary'] ?? $comment['comm'] ?? $comment['description'] ?? $comment['title'] ?? ''));
+        $postLower = strtolower($post);
+        $oversStr = trim((string) ($comment['overs'] ?? $comment['over'] ?? ''));
+        $innings = trim((string) ($comment['innings'] ?? ''));
+
+        $oversInt = null;
+        $ballInOver = null;
+        if ($oversStr !== '' && is_numeric($oversStr)) {
+            $oversFloat = (float) $oversStr;
+            $oversInt = (int) floor($oversFloat);
+            $ballInOver = (int) round(($oversFloat - $oversInt) * 10);
+        }
+
+        $outcome = self::parseBallOutcome($comment);
+
+        return [
+            'display' => $outcome['display'],
+            'type' => $outcome['type'],
+            'color' => $outcome['color'],
+            'runs_value' => $outcome['runs_value'],
+            'overs_int' => $oversInt,
+            'ball_in_over' => $ballInOver,
+            'overs' => $oversStr,
+            'post' => $post,
+            'innings' => $innings,
+        ];
+    }
+
+    /**
+     * Parse a single commentary delivery into display label, type, color, and runs_value.
+     *
+     * @return array{display: string, type: string, color: string, runs_value: int}
      */
     public static function parseBallOutcome(array $comment): array
     {
@@ -507,15 +543,18 @@ class MatchStateNormalizer
         // 1. Wicket
         if (preg_match('/\b(out|caught|bowled|lbw|run\s+out|stumped|hit\s+wicket)\b/i', $postLower)) {
             $runsValue = 0;
-            if (preg_match('/(\d+)\s*runs?\b/i', $postLower, $m)) {
+            if (preg_match('/run\s+out\s*\((\d+)\)/i', $postLower, $m)) {
+                $runsValue = (int) $m[1];
+            } elseif (preg_match('/(\d+)\s*runs?\b/i', $postLower, $m)) {
                 $runsValue = (int) $m[1];
             } elseif ($runsRaw !== '' && is_numeric($runsRaw)) {
                 $runsValue = (int) $runsRaw;
             }
 
             return [
-                'display' => 'W',
+                'display' => $runsValue > 0 ? "W+{$runsValue}" : 'W',
                 'type' => 'wicket',
+                'color' => 'red',
                 'runs_value' => $runsValue,
             ];
         }
@@ -523,7 +562,9 @@ class MatchStateNormalizer
         // 2. Wide
         if (str_contains($postLower, 'wide')) {
             $extra = 0;
-            if (preg_match('/(\d+)\s*runs?\b/i', $postLower, $m)) {
+            if (str_contains($postLower, 'four')) {
+                $extra = 4;
+            } elseif (preg_match('/(\d+)\s*runs?\b/i', $postLower, $m)) {
                 $extra = (int) $m[1];
             } elseif ($runsRaw !== '' && is_numeric($runsRaw) && (int) $runsRaw > 1) {
                 $extra = (int) $runsRaw - 1;
@@ -532,6 +573,7 @@ class MatchStateNormalizer
             return [
                 'display' => $extra > 0 ? "Wd+{$extra}" : 'Wd',
                 'type' => 'wide',
+                'color' => 'orange',
                 'runs_value' => 1 + $extra,
             ];
         }
@@ -539,9 +581,9 @@ class MatchStateNormalizer
         // 3. No ball
         if (str_contains($postLower, 'no ball') || str_contains($postLower, 'no-ball')) {
             $extra = 0;
-            if (str_contains($post, 'FOUR') || str_contains($post, 'Four') || str_contains($postLower, '4 runs')) {
+            if (str_contains($postLower, 'four') || str_contains($postLower, '4 runs')) {
                 $extra = 4;
-            } elseif (str_contains($post, 'SIX') || str_contains($post, 'Six') || str_contains($postLower, '6 runs')) {
+            } elseif (str_contains($postLower, 'six') || str_contains($postLower, '6 runs')) {
                 $extra = 6;
             } elseif (preg_match('/(\d+)\s*runs?\b/i', $postLower, $m)) {
                 $extra = (int) $m[1];
@@ -552,62 +594,83 @@ class MatchStateNormalizer
             return [
                 'display' => $extra > 0 ? "Nb+{$extra}" : 'Nb',
                 'type' => 'noball',
+                'color' => 'orange',
                 'runs_value' => 1 + $extra,
             ];
         }
 
-        // 4. Four
-        if (str_contains($post, 'FOUR') || str_contains($post, 'Four') || str_contains($postLower, '4 runs') || $runsRaw === '4') {
-            return [
-                'display' => '4',
-                'type' => 'four',
-                'runs_value' => 4,
-            ];
-        }
-
-        // 5. Six
-        if (str_contains($post, 'SIX') || str_contains($post, 'Six') || str_contains($postLower, '6 runs') || $runsRaw === '6') {
-            return [
-                'display' => '6',
-                'type' => 'six',
-                'runs_value' => 6,
-            ];
-        }
-
-        // 6. Leg bye / Bye
-        if (str_contains($postLower, 'leg bye') || str_contains($postLower, 'bye')) {
-            $isLegBye = str_contains($postLower, 'leg bye');
-            $suffix = $isLegBye ? 'lb' : 'b';
+        // 4. Leg bye
+        if (str_contains($postLower, 'leg bye')) {
             $runsValue = 0;
-            if (preg_match('/(\d+)\s*(?:leg\s+byes?|byes?)\b/i', $postLower, $m)) {
+            if (preg_match('/(\d+)\s*(?:leg\s+byes?|runs?)\b/i', $postLower, $m)) {
                 $runsValue = (int) $m[1];
             } elseif ($runsRaw !== '' && is_numeric($runsRaw)) {
                 $runsValue = (int) $runsRaw;
             }
 
             return [
-                'display' => $runsValue > 0 ? "{$runsValue}{$suffix}" : $suffix,
-                'type' => $isLegBye ? 'legbye' : 'bye',
+                'display' => $runsValue > 0 ? "={$runsValue}" : '=1',
+                'type' => 'legbye',
+                'color' => 'light_grey',
                 'runs_value' => $runsValue,
             ];
         }
 
-        // 7. Use runs field as integer
+        // 5. Bye (but not leg bye)
+        if (str_contains($postLower, 'bye')) {
+            $runsValue = 0;
+            if (preg_match('/(\d+)\s*(?:byes?|runs?)\b/i', $postLower, $m)) {
+                $runsValue = (int) $m[1];
+            } elseif ($runsRaw !== '' && is_numeric($runsRaw)) {
+                $runsValue = (int) $runsRaw;
+            }
+
+            return [
+                'display' => $runsValue > 0 ? "={$runsValue}" : '=1',
+                'type' => 'bye',
+                'color' => 'light_grey',
+                'runs_value' => $runsValue,
+            ];
+        }
+
+        // 6. Four
+        if (str_contains($postLower, 'four') || $runsRaw === '4') {
+            return [
+                'display' => '4',
+                'type' => 'four',
+                'color' => 'blue',
+                'runs_value' => 4,
+            ];
+        }
+
+        // 7. Six
+        if (str_contains($postLower, 'six') || $runsRaw === '6') {
+            return [
+                'display' => '6',
+                'type' => 'six',
+                'color' => 'green',
+                'runs_value' => 6,
+            ];
+        }
+
+        // 8. Use runs field as integer
         if ($runsRaw !== '' && is_numeric($runsRaw)) {
             $val = (int) $runsRaw;
 
             return [
                 'display' => (string) $val,
                 'type' => $val === 0 ? 'dot' : 'run',
+                'color' => $val === 0 ? 'grey' : 'default',
                 'runs_value' => $val,
             ];
         }
 
-        // 8. Parse number from post
+        // 9. Parse number from post
         if (str_contains($postLower, 'no run')) {
             return [
                 'display' => '0',
                 'type' => 'dot',
+                'color' => 'grey',
                 'runs_value' => 0,
             ];
         }
@@ -617,6 +680,7 @@ class MatchStateNormalizer
             return [
                 'display' => (string) $val,
                 'type' => $val === 0 ? 'dot' : 'run',
+                'color' => $val === 0 ? 'grey' : 'default',
                 'runs_value' => $val,
             ];
         }
@@ -624,6 +688,7 @@ class MatchStateNormalizer
         return [
             'display' => '0',
             'type' => 'dot',
+            'color' => 'grey',
             'runs_value' => 0,
         ];
     }
@@ -634,17 +699,27 @@ class MatchStateNormalizer
     public static function extractRecentBallsFromCommentary(array $commentaryData, int $limit = 24): array
     {
         $balls = [];
+        $seen = [];
         foreach ($commentaryData as $item) {
             if (!is_array($item)) {
                 continue;
             }
-            $outcome = self::parseBallOutcome($item);
+            $parsed = self::parseBall($item);
+            $dedupKey = $parsed['overs'] . '|' . $parsed['post'];
+            if ($dedupKey !== '|' && isset($seen[$dedupKey])) {
+                continue;
+            }
+            $seen[$dedupKey] = true;
+
             $balls[] = [
-                'display' => $outcome['display'],
-                'label' => $outcome['display'],
-                'type' => $outcome['type'],
-                'runs_value' => $outcome['runs_value'],
-                'over' => (string) ($item['over'] ?? $item['overs'] ?? ''),
+                'display' => $parsed['display'],
+                'label' => $parsed['display'],
+                'type' => $parsed['type'],
+                'color' => $parsed['color'],
+                'runs_value' => $parsed['runs_value'],
+                'over' => $parsed['overs'],
+                'overs_int' => $parsed['overs_int'],
+                'ball_in_over' => $parsed['ball_in_over'],
                 'ball' => (string) ($item['ball'] ?? ''),
             ];
             if (count($balls) >= $limit) {
@@ -653,6 +728,60 @@ class MatchStateNormalizer
         }
 
         return $balls;
+    }
+
+    /**
+     * Build grouped recent balls strip (oldest to newest, grouped by over with separators and hollow circles).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function buildRecentBallsGrouped(array $commentaryData, int $limit = 12): array
+    {
+        $newestFirst = self::extractRecentBallsFromCommentary($commentaryData, $limit);
+        if (empty($newestFirst)) {
+            return [];
+        }
+
+        // Order left to right: Oldest to Newest
+        $chronological = array_reverse($newestFirst);
+
+        $grouped = [];
+        $prevOver = null;
+        $lastOver = null;
+        $lastOverLegalBalls = 0;
+
+        foreach ($chronological as $ball) {
+            $overInt = $ball['overs_int'] ?? null;
+
+            if ($overInt !== null && $prevOver !== null && $overInt !== $prevOver) {
+                $grouped[] = [
+                    'kind' => 'over_label',
+                    'over' => $overInt,
+                    'label' => "Over {$overInt}",
+                ];
+                $lastOverLegalBalls = 0;
+            }
+
+            $grouped[] = array_merge($ball, ['kind' => 'ball']);
+
+            if ($overInt !== null) {
+                $prevOver = $overInt;
+                $lastOver = $overInt;
+                if (!in_array($ball['type'], ['wide', 'noball'], true)) {
+                    $lastOverLegalBalls++;
+                }
+            }
+        }
+
+        // If current (newest) over is incomplete, append hollow circles for remaining legal balls
+        if ($lastOver !== null && $lastOverLegalBalls > 0 && $lastOverLegalBalls < 6) {
+            $remaining = 6 - $lastOverLegalBalls;
+            for ($i = 0; $i < $remaining; $i++) {
+                $grouped[] = ['kind' => 'empty'];
+            }
+        }
+
+        return $grouped;
     }
 
     /**
