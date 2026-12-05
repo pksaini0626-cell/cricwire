@@ -454,4 +454,42 @@ class MatchStateNormalizer
         }
         return '';
     }
+
+    /**
+     * Canonical status machine for api-cricket.com:
+     * Finished, Live, Live-Stumps, Live-Interval, Live-Rain, Upcoming.
+     * Stumps is ALWAYS Live section, never Upcoming.
+     */
+    public static function classifyApiCricketStatus(array $raw): string
+    {
+        $status = trim((string) ($raw['event_status'] ?? ''));
+        $isLiveFlag = (string) ($raw['event_live'] ?? '0') === '1';
+
+        if (preg_match('/Stumps/i', $status)) {
+            return 'Live-Stumps';
+        }
+
+        if (preg_match('/Innings\s*Break|Lunch|Tea|Drinks|Interval|\bBreak\b/i', $status)) {
+            return 'Live-Interval';
+        }
+
+        if (preg_match('/Rain|Delay|Wet\s*Outfield|Bad\s*Light|Inspection/i', $status)) {
+            return 'Live-Rain';
+        }
+
+        if (preg_match('/Finished|Won|Drawn|Abandoned|No Result|Complete|Cancell?ed/i', $status)) {
+            return 'Finished';
+        }
+
+        if ($isLiveFlag || preg_match('/\bLive\b|In\s*Progress|Day\s*\d/i', $status)) {
+            return 'Live';
+        }
+
+        return 'Upcoming';
+    }
+
+    public static function isLiveStatus(string $status): bool
+    {
+        return in_array($status, ['Live', 'Live-Stumps', 'Live-Interval', 'Live-Rain'], true);
+    }
 }

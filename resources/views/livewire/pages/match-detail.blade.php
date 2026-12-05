@@ -351,8 +351,8 @@
                         @foreach(array_slice($commentaryData, 0, $commentaryLimit) as $comm)
                             @php
                                 if (!is_array($comm)) continue;
-                                $cOver = $comm['over'] ?? $comm['ball'] ?? '';
-                                $cText = trim((string) ($comm['commentary'] ?? $comm['comm'] ?? $comm['text'] ?? ''));
+                                $cOver = $comm['over'] ?? $comm['overs'] ?? $comm['ball'] ?? '';
+                                $cText = trim((string) ($comm['commentary'] ?? $comm['comm'] ?? $comm['text'] ?? $comm['post'] ?? ''));
                                 $cRun = trim((string) ($comm['runs'] ?? $comm['run'] ?? $comm['event'] ?? ''));
                                 if ($cText === '' && $cOver === '') continue;
                             @endphp

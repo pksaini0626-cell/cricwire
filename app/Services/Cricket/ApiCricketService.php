@@ -32,7 +32,7 @@ class ApiCricketService
      */
     public function getLiveScores(bool $forceRefresh = false): array
     {
-        $cacheKey = 'cricket:redis:live_matches';
+        $cacheKey = 'cricket:v2:live_matches';
 
         if (!$forceRefresh) {
             $cached = $this->redisGetJson($cacheKey);
@@ -53,12 +53,12 @@ class ApiCricketService
             if (!is_array($raw) || empty($raw['event_key'])) {
                 continue;
             }
-            $item = $this->normalizeEvent($raw);
+            $item = $this->normalizeEvent($raw, 'light');
 
             // Store individually for 0-extra-call match detail reads
-            $this->redisSetJson('cricket:redis:match:' . $item['match_id'], $item, 30);
+            $this->redisSetJson('cricket:v2:match:' . $item['match_id'], $item, 30);
 
-            if (($item['match_status'] ?? '') !== 'Live') {
+            if (!MatchStateNormalizer::isLiveStatus($item['match_status'] ?? '')) {
                 continue;
             }
 
@@ -77,8 +77,8 @@ class ApiCricketService
     public function getEvents(string $dateStart, string $dateStop, ?string $eventKey = null): array
     {
         $cacheKey = $eventKey
-            ? "cricket:redis:events:single:{$eventKey}"
-            : "cricket:redis:events:{$dateStart}:{$dateStop}";
+            ? "cricket:v2:events:single:{$eventKey}"
+            : "cricket:v2:events:{$dateStart}:{$dateStop}";
 
         $cached = $this->redisGetJson($cacheKey);
         if ($cached !== null) {
@@ -112,7 +112,7 @@ class ApiCricketService
                 continue;
             }
 
-            $item = $this->normalizeEvent($raw);
+            $item = $this->normalizeEvent($raw, 'light');
             $matchId = $item['match_id'];
 
             if (isset($uncoveredIds[$matchId])) {
@@ -124,7 +124,7 @@ class ApiCricketService
 
             $all[] = $item;
 
-            if ($item['match_status'] === 'Live') {
+            if (MatchStateNormalizer::isLiveStatus($item['match_status'])) {
                 $live[] = $item;
             } elseif ($item['match_status'] === 'Finished') {
                 $recent[] = $item;
@@ -154,11 +154,11 @@ class ApiCricketService
     public function getMatchDetail(string|int $eventKey): array
     {
         $keyStr = (string) $eventKey;
-        $matchCacheKey = "cricket:redis:match:{$keyStr}";
+        $matchCacheKey = "cricket:v2:match:{$keyStr}";
 
-        // Step A: Redis Fast Path
+        // Step A: Redis Fast Path (only if full detail is cached, i.e., has 'mode' => 'full')
         $cached = $this->redisGetJson($matchCacheKey);
-        if ($cached !== null && !empty($cached['match_id'])) {
+        if ($cached !== null && !empty($cached['match_id']) && ($cached['mode'] ?? '') === 'full') {
             return $this->hydrateCachedOdds($cached, $keyStr);
         }
 
@@ -183,7 +183,7 @@ class ApiCricketService
             $lock = Cache::lock("lock:apicricket:event:{$keyStr}", 8);
             $lock->block(5, function () use ($keyStr, $matchCacheKey, &$normalized) {
                 $recheck = $this->redisGetJson($matchCacheKey);
-                if ($recheck !== null && !empty($recheck['match_id'])) {
+                if ($recheck !== null && !empty($recheck['match_id']) && ($recheck['mode'] ?? '') === 'full') {
                     $normalized = $recheck;
                     return;
                 }
@@ -191,11 +191,12 @@ class ApiCricketService
                 $response = $this->request('get_events', ['event_key' => $keyStr]);
                 $rawList = is_array($response['result'] ?? null) ? $response['result'] : [];
                 if (!empty($rawList) && is_array($rawList[0] ?? null)) {
-                    $normalized = $this->normalizeEvent($rawList[0]);
-                    $ttl = ($normalized['match_status'] ?? '') === 'Live' ? 15 : 3600;
+                    $normalized = $this->normalizeEvent($rawList[0], 'full');
+                    $status = $normalized['match_status'] ?? '';
+                    $ttl = MatchStateNormalizer::isLiveStatus($status) ? 15 : ($status === 'Finished' ? 3600 : 300);
                     $this->redisSetJson($matchCacheKey, $normalized, $ttl);
 
-                    if (($normalized['match_status'] ?? '') === 'Finished') {
+                    if ($status === 'Finished') {
                         try {
                             FinishedMatch::updateOrCreate(
                                 ['match_id' => $keyStr],
@@ -203,9 +204,8 @@ class ApiCricketService
                                     'series_name' => $normalized['series_name'] ?? '',
                                     'team_a' => $normalized['team_a'] ?? '',
                                     'team_b' => $normalized['team_b'] ?? '',
-                                    'result' => $normalized['result'] ?? '',
+                                    'result' => $normalized['match_result'] ?? '',
                                     'match_data' => $normalized,
-                                    'match_json' => $normalized,
                                 ]
                             );
                         } catch (\Throwable $e) {
@@ -224,7 +224,7 @@ class ApiCricketService
 
     private function hydrateCachedOdds(array $match, string $keyStr): array
     {
-        $odds = $this->redisGetJson("cricket:redis:odds:{$keyStr}");
+        $odds = $this->redisGetJson("cricket:v2:odds:{$keyStr}");
         if (!empty($odds)) {
             $favTeam = ($odds['fav_side'] ?? '') === 'Home'
                 ? ($match['team_a_short'] ?? $match['team_a'] ?? '')
@@ -503,7 +503,7 @@ class ApiCricketService
     /**
      * Strict normalization adapter into unified cricwire.in structure.
      */
-    public function normalizeEvent(array $raw): array
+    public function normalizeEvent(array $raw, string $mode = 'full'): array
     {
         $matchId = (string) ($raw['event_key'] ?? '');
         $seriesName = trim((string) ($raw['league_name'] ?? ''));
@@ -549,33 +549,22 @@ class ApiCricketService
         $lineupsRaw = is_array($raw['lineups'] ?? null) ? $raw['lineups'] : [];
 
         $matchStatus = $this->determineMatchStatus($raw);
+        $isLive = MatchStateNormalizer::isLiveStatus($matchStatus);
 
         $scoreA = trim((string) ($raw['event_home_final_result'] ?? ''));
-        $scoreA2 = trim((string) ($raw['event_home_final_result_2'] ?? ''));
-        if ($scoreA2 !== '' && !str_contains($scoreA, $scoreA2)) {
-            $scoreA = $scoreA !== '' ? "{$scoreA} & {$scoreA2}" : $scoreA2;
-        }
-
         $scoreB = trim((string) ($raw['event_away_final_result'] ?? ''));
-        $scoreB2 = trim((string) ($raw['event_away_final_result_2'] ?? ''));
-        if ($scoreB2 !== '' && !str_contains($scoreB, $scoreB2)) {
-            $scoreB = $scoreB !== '' ? "{$scoreB} & {$scoreB2}" : $scoreB2;
-        }
 
-        if ($scoreA === '' && $teamA !== '' && ($matchStatus === 'Live' || $matchStatus === 'Finished')) {
+        if ($scoreA === '' && $teamA !== '' && ($isLive || $matchStatus === 'Finished')) {
             $scoreA = $this->deriveScoreFromExtra($teamA, $extraRaw);
         }
-        if ($scoreB === '' && $teamB !== '' && ($matchStatus === 'Live' || $matchStatus === 'Finished')) {
+        if ($scoreB === '' && $teamB !== '' && ($isLive || $matchStatus === 'Finished')) {
             $scoreB = $this->deriveScoreFromExtra($teamB, $extraRaw);
         }
 
-        $statusNote = trim((string) (($raw['event_status_info'] ?? '') ?: ($raw['event_status'] ?? '')));
+        $scoreAInnings = $scoreA !== '' ? array_values(array_filter(array_map('trim', explode(' & ', $scoreA)))) : [];
+        $scoreBInnings = $scoreB !== '' ? array_values(array_filter(array_map('trim', explode(' & ', $scoreB)))) : [];
 
-        $normalizedScorecard = $this->normalizeScorecard($scorecardRaw, $extraRaw, $wicketsRaw);
-        [$batters, $bowler] = $this->extractActiveCrease($scorecardRaw, $commentsRaw);
-        $commentary = $this->normalizeCommentary($commentsRaw);
-        $recentBalls = array_slice($commentary, 0, 12);
-        $playingXi = $this->normalizeLineups($lineupsRaw);
+        $statusNote = trim((string) (($raw['event_status_info'] ?? '') ?: ($raw['event_status'] ?? '')));
 
         $eventStatus = trim((string) ($raw['event_status'] ?? ''));
         $matchResult = $eventStatus;
@@ -585,15 +574,13 @@ class ApiCricketService
                 : $statusNote;
         }
 
-        return [
+        $base = [
+            'mode' => $mode,
             'match_id' => $matchId,
-            'series' => $seriesName,
             'series_name' => $seriesName,
             'series_id' => $seriesId,
-            'matchs' => $matchDesc,
             'match_desc' => $matchDesc,
             'format' => $format,
-            'match_type' => $format,
             'match_date' => $matchDate,
             'match_time' => $matchTime,
             'start_time_ist' => $startTimeIst,
@@ -604,35 +591,40 @@ class ApiCricketService
             'team_b_short' => $this->makeShortCode($teamB),
             'team_b_img' => (string) ($raw['event_away_team_logo'] ?? ''),
             'score_a' => $scoreA,
-            'team_a_scores' => $scoreA,
-            'team_a_score' => $scoreA,
-            'team_a_over' => '',
-            'team_a_rr' => (string) ($raw['event_home_rr'] ?? ''),
+            'score_a_innings' => $scoreAInnings,
             'score_b' => $scoreB,
-            'team_b_scores' => $scoreB,
-            'team_b_score' => $scoreB,
-            'team_b_over' => '',
-            'team_b_rr' => (string) ($raw['event_away_rr'] ?? ''),
-            'score' => trim($scoreA . ($scoreA !== '' && $scoreB !== '' ? ' | ' : '') . $scoreB),
+            'score_b_innings' => $scoreBInnings,
             'home_rr' => (string) ($raw['event_home_rr'] ?? ''),
             'away_rr' => (string) ($raw['event_away_rr'] ?? ''),
             'match_status' => $matchStatus,
-            'is_live' => $matchStatus === 'Live',
+            'is_live' => $isLive,
             'result' => $matchResult,
             'status_note' => $statusNote,
             'toss' => trim((string) ($raw['event_toss'] ?? '')),
             'venue' => trim((string) ($raw['event_stadium'] ?? '')) ?: 'Not provided',
             'man_of_match' => trim((string) ($raw['event_man_of_match'] ?? '')),
-            'batters' => $batters,
-            'batsman' => $batters,
-            'bowler' => $bowler,
-            'scorecard' => $normalizedScorecard,
-            'playing_xi' => $playingXi,
-            'team_a_squad' => $playingXi['home'] ?? [],
-            'team_b_squad' => $playingXi['away'] ?? [],
-            'recent_balls' => $recentBalls,
-            'commentary' => $commentary,
+            'event_status' => $eventStatus,
+            'event_live' => (string) ($raw['event_live'] ?? '0'),
         ];
+
+        if ($mode === 'light') {
+            return $base;
+        }
+
+        $normalizedScorecard = $this->normalizeScorecard($scorecardRaw, $extraRaw, $wicketsRaw);
+        [$batters, $bowler] = $this->extractActiveCrease($scorecardRaw, $commentsRaw);
+        $commentary = $this->normalizeCommentary($commentsRaw);
+        $recentBalls = array_slice($commentary, 0, 24);
+        $playingXi = $this->normalizeLineups($lineupsRaw);
+
+        return array_merge($base, [
+            'scorecard' => $normalizedScorecard,
+            'batters' => $batters,
+            'bowler' => $bowler,
+            'commentary' => $commentary,
+            'recent_balls' => $recentBalls,
+            'playing_xi' => $playingXi,
+        ]);
     }
 
     /**
@@ -667,8 +659,7 @@ class ApiCricketService
         ], $params);
 
         try {
-            $response = Http::timeout(12)
-                ->retry(2, 200)
+            $response = Http::timeout(8)
                 ->withHeaders(['Connection' => 'keep-alive'])
                 ->get($this->baseUrl . '/', $query);
 
@@ -746,20 +737,7 @@ class ApiCricketService
 
     private function determineMatchStatus(array $raw): string
     {
-        $status = (string) ($raw['event_status'] ?? '');
-        if (preg_match('/Stumps/i', $status)) {
-            return (string) ($raw['event_live'] ?? '0') === '1' ? 'Live' : 'Upcoming';
-        }
-
-        if (preg_match('/Finished|Won|Drawn|Abandoned|No Result|Complete|Cancell?ed/i', $status)) {
-            return 'Finished';
-        }
-
-        if ((string) ($raw['event_live'] ?? '0') === '1') {
-            return 'Live';
-        }
-
-        return 'Upcoming';
+        return MatchStateNormalizer::classifyApiCricketStatus($raw);
     }
 
     private function deriveScoreFromExtra(string $teamName, array $extraRaw): string
@@ -945,25 +923,36 @@ class ApiCricketService
     private function normalizeCommentary(array $commentsRaw): array
     {
         $list = [];
-        foreach ($commentsRaw as $c) {
-            if (!is_array($c)) {
+        foreach ($commentsRaw as $key => $value) {
+            if (!is_array($value)) {
                 continue;
             }
-            $post = html_entity_decode(strip_tags((string) ($c['post'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            $runs = trim((string) ($c['runs'] ?? '0'));
-            $isWicket = $this->isWicketEvent($runs, $post);
+            // If keyed by innings (e.g. 'Live', 'Team 1 INN'), flatten it
+            $items = isset($value['overs']) || isset($value['post']) ? [$value] : $value;
+            $inningsLabel = is_string($key) ? $key : '';
 
-            $list[] = [
-                'innings' => (string) ($c['innings'] ?? ''),
-                'overs' => (string) ($c['overs'] ?? ''),
-                'balls' => (string) ($c['balls'] ?? ''),
-                'runs' => $runs,
-                'is_wicket' => $isWicket,
-                'is_four' => $runs === '4',
-                'is_six' => $runs === '6',
-                'post' => trim($post),
-            ];
+            foreach ($items as $c) {
+                if (!is_array($c)) {
+                    continue;
+                }
+                $post = html_entity_decode(strip_tags((string) ($c['post'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $runs = trim((string) ($c['runs'] ?? '0'));
+                $isWicket = $this->isWicketEvent($runs, $post);
+
+                $list[] = [
+                    'innings' => (string) ($c['innings'] ?? $inningsLabel),
+                    'overs' => (string) ($c['overs'] ?? ''),
+                    'balls' => (string) ($c['balls'] ?? ''),
+                    'runs' => $runs,
+                    'is_wicket' => $isWicket,
+                    'is_four' => $runs === '4',
+                    'is_six' => $runs === '6',
+                    'post' => trim($post),
+                ];
+            }
         }
+
+        usort($list, fn ($a, $b) => (float) ($b['overs'] ?? 0) <=> (float) ($a['overs'] ?? 0));
 
         return $list;
     }
@@ -1003,11 +992,12 @@ class ApiCricketService
     {
         $clean = preg_replace('/[^A-Za-z0-9\s]/', '', $name);
         $words = array_values(array_filter(explode(' ', trim((string) $clean))));
-        if (count($words) >= 3) {
-            return strtoupper(substr($words[0], 0, 1) . substr($words[1], 0, 1) . substr($words[2], 0, 1));
-        }
-        if (count($words) === 2) {
-            return strtoupper(substr($words[0], 0, 2) . substr($words[1], 0, 1));
+        if (count($words) >= 2) {
+            $code = '';
+            foreach (array_slice($words, 0, 3) as $word) {
+                $code .= substr($word, 0, 1);
+            }
+            return strtoupper($code);
         }
 
         return strtoupper(substr((string) ($words[0] ?? 'TBC'), 0, 3));
@@ -1028,9 +1018,24 @@ class ApiCricketService
     private function getSkippedSeriesLookup(): array
     {
         try {
-            return SkippedSeries::getSkippedLookup();
+            return Cache::remember('cricket:v2:skipped_series', 60, fn () => SkippedSeries::getSkippedLookup());
         } catch (\Throwable $e) {
             return [];
+        }
+    }
+
+    public function invalidateCache(?string $matchId = null): void
+    {
+        try {
+            Redis::del('cricket:v2:live_matches');
+            Redis::del('cricket:v2:skipped_series');
+            if ($matchId !== null && $matchId !== '') {
+                Redis::del("cricket:v2:match:{$matchId}");
+                Redis::del("cricket:v2:odds:{$matchId}");
+                Redis::del("cricket:v2:events:single:{$matchId}");
+            }
+        } catch (\Throwable $e) {
+            // Ignore Redis delete errors
         }
     }
 

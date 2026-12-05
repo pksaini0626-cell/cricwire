@@ -21,7 +21,7 @@ class MatchDetail extends Component
     public ?string $matchSlug = null;
     public bool $isCompleted = false;
     public array $recentBalls = [];
-    public int $commentaryLimit = 14;
+    public int $commentaryLimit = 50;
 
     public function mount(
         string|int|null $matchId = null,
@@ -40,9 +40,10 @@ class MatchDetail extends Component
         $this->matchId = $resolved ?? $matchId ?? 1;
 
         $requestedTab = strtolower(trim((string) $tab));
-        if (!in_array($requestedTab, ['commentary', 'info', 'scorecard', 'pointstable'], true)) {
+        $allowedTabs = ['commentary', 'scorecard', 'squad', 'odds', 'info', 'pointstable'];
+        if (!in_array($requestedTab, $allowedTabs, true)) {
             $requestedTab = CricketUrlService::normalizeTab($tab);
-            if (!in_array($requestedTab, ['commentary', 'info', 'scorecard', 'pointstable'], true)) {
+            if (!in_array($requestedTab, $allowedTabs, true)) {
                 $requestedTab = 'scorecard';
             }
         }
@@ -57,13 +58,13 @@ class MatchDetail extends Component
 
     public function loadMoreCommentary(): void
     {
-        $this->commentaryLimit += 12;
+        $this->commentaryLimit += 50;
     }
 
     public function setTab(string $tab): void
     {
         $cleanTab = strtolower(trim($tab));
-        if (!in_array($cleanTab, ['commentary', 'info', 'scorecard', 'pointstable'], true)) {
+        if (!in_array($cleanTab, ['commentary', 'scorecard', 'squad', 'odds', 'info', 'pointstable'], true)) {
             $cleanTab = 'scorecard';
         }
         $this->tab = $cleanTab;
