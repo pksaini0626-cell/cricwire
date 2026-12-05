@@ -11,7 +11,11 @@ class SystemSetting
      */
     public static function isMarketRatesEnabled(): bool
     {
-        return LiveEngineConfig::isMarketRatesEnabled();
+        try {
+            return LiveEngineConfig::isMarketRatesEnabled();
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 }
 

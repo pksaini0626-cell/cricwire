@@ -32,9 +32,13 @@ class HomeLiveScores extends Component
 
     public function setTab(string $tab): void
     {
+        $clean = strtolower($tab);
+        if ($clean === 'recent') {
+            $clean = 'finished';
+        }
         $allowed = ['live', 'upcoming', 'finished'];
-        if (in_array(strtolower($tab), $allowed, true)) {
-            $this->activeTab = strtolower($tab);
+        if (in_array($clean, $allowed, true)) {
+            $this->activeTab = $clean;
         }
     }
 
@@ -98,6 +102,11 @@ class HomeLiveScores extends Component
             $upcomingMatches = $formatList($events['upcoming'] ?? []);
             $todayUpcomingMatches = $formatList($apiService->filterTodayUpcomingMatches($upcomingMatches));
             $finishedMatches = $formatList($events['recent'] ?? []);
+
+            // Time sort, no pinning
+            usort($liveMatches, fn ($a, $b) => ($a['start_time_ist'] ?? 0) <=> ($b['start_time_ist'] ?? 0));
+            usort($upcomingMatches, fn ($a, $b) => ($a['start_time_ist'] ?? 0) <=> ($b['start_time_ist'] ?? 0));
+            usort($finishedMatches, fn ($a, $b) => ($b['start_time_ist'] ?? 0) <=> ($a['start_time_ist'] ?? 0));
         } else {
             $liveMatches = $apiService->enrichMatchesWithTossState($formatList($liveController->getLiveMatches()), false);
             $upcomingMatches = $formatList($upcomingController->getUpcomingMatches());
