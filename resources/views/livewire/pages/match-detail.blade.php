@@ -747,10 +747,12 @@
                         <div class="text-xs text-slate-200">{{ $keyStats['last_wicket'] ?? 'No wicket fallen yet' }}</div>
                     </div>
 
-                    <div class="pt-2 border-t border-slate-800/80 space-y-1">
-                        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Toss</div>
-                        <div class="text-xs text-slate-200">{{ $keyStats['toss'] ?? 'Toss awaited' }}</div>
-                    </div>
+                    @if(!empty($keyStats['toss']))
+                        <div class="pt-2 border-t border-slate-800/80 space-y-1">
+                            <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Toss</div>
+                            <div class="text-xs text-slate-200">{{ $keyStats['toss'] }}</div>
+                        </div>
+                    @endif
 
                     @if(!empty($keyStats['projected']))
                         <div class="pt-2 border-t border-slate-800/80 space-y-2">
