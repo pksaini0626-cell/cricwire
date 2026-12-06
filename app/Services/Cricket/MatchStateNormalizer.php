@@ -504,14 +504,30 @@ class MatchStateNormalizer
         $post = trim((string) ($comment['post'] ?? $comment['text'] ?? $comment['commentary'] ?? $comment['comm'] ?? $comment['description'] ?? $comment['title'] ?? ''));
         $postLower = strtolower($post);
         $oversStr = trim((string) ($comment['overs'] ?? $comment['over'] ?? ''));
-        $innings = trim((string) ($comment['innings'] ?? ''));
+        $innings = self::firstNonEmptyString([
+            $comment['innings'] ?? null,
+            $comment['innings_no'] ?? null,
+            $comment['inning'] ?? null,
+            $comment['innings_number'] ?? null,
+            $comment['inn_no'] ?? null,
+            $comment['innings_id'] ?? null,
+            $comment['inn'] ?? null,
+            $comment['current_innings'] ?? null,
+        ]);
 
         $oversInt = null;
         $ballInOver = null;
-        if ($oversStr !== '' && is_numeric($oversStr)) {
-            $oversFloat = (float) $oversStr;
-            $oversInt = (int) floor($oversFloat);
-            $ballInOver = (int) round(($oversFloat - $oversInt) * 10);
+        if ($oversStr !== '') {
+            $cleanOvers = trim(str_ireplace(['overs', 'ovs', 'ov', '(', ')'], '', $oversStr));
+            if (preg_match('/(\d+)\.(\d+)/', $cleanOvers, $m)) {
+                $oversInt = (int) $m[1];
+                $ballInOver = (int) $m[2];
+                $oversStr = $m[1] . '.' . $m[2];
+            } elseif (preg_match('/^(\d+)/', $cleanOvers, $m)) {
+                $oversInt = (int) $m[1];
+                $ballInOver = 0;
+                $oversStr = $m[1];
+            }
         }
 
         $outcome = self::parseBallOutcome($comment);
@@ -700,13 +716,18 @@ class MatchStateNormalizer
     {
         $balls = [];
         $seen = [];
-        foreach ($commentaryData as $item) {
+        foreach ($commentaryData as $idx => $item) {
             if (!is_array($item)) {
                 continue;
             }
             $parsed = self::parseBall($item);
-            $dedupKey = $parsed['overs'] . '|' . $parsed['post'];
-            if ($dedupKey !== '|' && isset($seen[$dedupKey])) {
+            $ballId = trim((string) ($item['ball'] ?? $item['ball_id'] ?? $item['id'] ?? ''));
+            if ($ballId !== '') {
+                $dedupKey = $parsed['overs'] . '|' . $ballId . '|' . ($parsed['ball_in_over'] ?? '');
+            } else {
+                $dedupKey = $parsed['overs'] . '|' . $parsed['display'] . '|' . $idx;
+            }
+            if ($dedupKey !== '||' && isset($seen[$dedupKey])) {
                 continue;
             }
             $seen[$dedupKey] = true;
@@ -732,13 +753,257 @@ class MatchStateNormalizer
     }
 
     /**
+     * Extract normalized list of innings arrays from scorecardData.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function extractInningsList(array $scorecardData): array
+    {
+        if (is_array($scorecardData['innings'] ?? null) && !empty($scorecardData['innings'])) {
+            return array_values(array_filter($scorecardData['innings'], 'is_array'));
+        }
+        if (is_array($scorecardData['scorecard'] ?? null) && !empty($scorecardData['scorecard'])) {
+            return array_values(array_filter($scorecardData['scorecard'], 'is_array'));
+        }
+        if (array_is_list($scorecardData) && !empty($scorecardData) && is_array($scorecardData[0] ?? null)) {
+            return array_values(array_filter($scorecardData, 'is_array'));
+        }
+
+        return [];
+    }
+
+    /**
+     * Extract the latest innings overs for a given side ('home' or 'away') from scorecardData.
+     */
+    public static function extractTeamOversFromScorecard(array $scorecardData, array $match, string $side): ?string
+    {
+        $inningsList = self::extractInningsList($scorecardData);
+        if (empty($inningsList)) {
+            return null;
+        }
+
+        $teamName = $side === 'home'
+            ? (string) ($match['team_a'] ?? $match['home_team'] ?? '')
+            : (string) ($match['team_b'] ?? $match['away_team'] ?? '');
+        $teamShort = $side === 'home'
+            ? (string) ($match['team_a_short'] ?? $match['home_team_short'] ?? '')
+            : (string) ($match['team_b_short'] ?? $match['away_team_short'] ?? '');
+
+        $matchedOvers = null;
+        foreach ($inningsList as $inn) {
+            $innTeam = self::firstNonEmptyString([
+                $inn['batting_team'] ?? null,
+                $inn['bat_team'] ?? null,
+                $inn['team_name'] ?? null,
+                is_string($inn['team'] ?? null) ? $inn['team'] : null,
+                is_array($inn['team'] ?? null) ? ($inn['team']['name'] ?? $inn['team']['short_name'] ?? null) : null,
+            ]);
+            if ($innTeam === '' || !self::teamMatchesInning($innTeam, $teamName, $teamShort)) {
+                continue;
+            }
+            $rawOvers = self::firstNonEmptyString([
+                $inn['overs'] ?? null,
+                $inn['over'] ?? null,
+                $inn['total_overs'] ?? null,
+                is_array($inn['team'] ?? null) ? ($inn['team']['overs'] ?? $inn['team']['over'] ?? null) : null,
+            ]);
+            $clean = trim(str_ireplace(['overs', 'ovs', 'ov', '(', ')'], '', $rawOvers));
+            if ($clean !== '' && is_numeric($clean) && (float) $clean > 0) {
+                $matchedOvers = $clean;
+            }
+        }
+
+        return $matchedOvers;
+    }
+
+    /**
+     * Filter commentary items to only the current innings.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function filterCommentaryToCurrentInnings(
+        array $commentaryData,
+        ?string $currentInnings = null,
+        array $scorecardData = [],
+        array $match = []
+    ): array {
+        $items = array_values(array_filter($commentaryData, 'is_array'));
+        if (empty($items)) {
+            return [];
+        }
+
+        $inningsList = self::extractInningsList($scorecardData);
+        $targetInnings = $currentInnings !== null && trim($currentInnings) !== '' ? trim($currentInnings) : null;
+        if ($targetInnings === null && !empty($inningsList)) {
+            $lastInn = end($inningsList);
+            $innNo = self::firstNonEmptyString([
+                $lastInn['innings_no'] ?? null,
+                $lastInn['inning'] ?? null,
+                $lastInn['innings'] ?? null,
+                $lastInn['number'] ?? null,
+                $lastInn['innings_number'] ?? null,
+                $lastInn['inn_no'] ?? null,
+            ]);
+            $targetInnings = $innNo !== '' ? $innNo : (string) count($inningsList);
+        }
+        if ($targetInnings === null && is_array($match['live_inning'] ?? null)) {
+            $innNo = self::firstNonEmptyString([
+                $match['live_inning']['innings'] ?? null,
+                $match['live_inning']['innings_no'] ?? null,
+                $match['live_inning']['inning'] ?? null,
+            ]);
+            if ($innNo !== '') {
+                $targetInnings = $innNo;
+            }
+        }
+
+        // 1. If any commentary item has an innings field, filter strictly by targetInnings
+        $hasInningsInfo = false;
+        foreach ($items as $item) {
+            $inn = self::firstNonEmptyString([
+                $item['innings'] ?? null,
+                $item['innings_no'] ?? null,
+                $item['inning'] ?? null,
+                $item['innings_number'] ?? null,
+                $item['inn_no'] ?? null,
+                $item['innings_id'] ?? null,
+                $item['inn'] ?? null,
+                $item['current_innings'] ?? null,
+            ]);
+            if ($inn !== '') {
+                $hasInningsInfo = true;
+                break;
+            }
+        }
+
+        if ($hasInningsInfo && $targetInnings !== null) {
+            return array_values(array_filter($items, static function (array $item) use ($targetInnings): bool {
+                $inn = self::firstNonEmptyString([
+                    $item['innings'] ?? null,
+                    $item['innings_no'] ?? null,
+                    $item['inning'] ?? null,
+                    $item['innings_number'] ?? null,
+                    $item['inn_no'] ?? null,
+                    $item['innings_id'] ?? null,
+                    $item['inn'] ?? null,
+                    $item['current_innings'] ?? null,
+                ]);
+
+                return $inn === $targetInnings;
+            }));
+        }
+
+        // 2. Try filtering by batting team if commentary has batting_team / bat_team / team_name
+        if (!empty($inningsList)) {
+            $lastInn = end($inningsList);
+            $curBatTeam = self::firstNonEmptyString([
+                $lastInn['batting_team'] ?? null,
+                $lastInn['bat_team'] ?? null,
+                $lastInn['team_name'] ?? null,
+                is_string($lastInn['team'] ?? null) ? $lastInn['team'] : null,
+            ]);
+            if ($curBatTeam !== '') {
+                $teamMatched = array_values(array_filter($items, static function (array $item) use ($curBatTeam): bool {
+                    $itemTeam = self::firstNonEmptyString([
+                        $item['batting_team'] ?? null,
+                        $item['bat_team'] ?? null,
+                        $item['team_name'] ?? null,
+                        is_string($item['team'] ?? null) ? $item['team'] : null,
+                    ]);
+
+                    return $itemTeam !== '' && self::teamMatchesInning($itemTeam, $curBatTeam, '');
+                }));
+                if (!empty($teamMatched)) {
+                    return $teamMatched;
+                }
+            }
+        }
+
+        // 3. Over-reset detection when no innings field exists
+        $extractOverFloat = static function (array $item): ?float {
+            $raw = trim((string) ($item['overs'] ?? $item['over'] ?? ''));
+            if ($raw === '') {
+                return null;
+            }
+            $clean = trim(str_ireplace(['overs', 'ovs', 'ov', '(', ')'], '', $raw));
+            if (preg_match('/(\d+(?:\.\d+)?)/', $clean, $m)) {
+                return (float) $m[1];
+            }
+
+            return null;
+        };
+
+        $oversList = array_map($extractOverFloat, $items);
+        $validOvers = array_values(array_filter($oversList, static fn ($v) => $v !== null));
+        if (count($validOvers) >= 2) {
+            $isNewestFirst = $validOvers[0] > $validOvers[count($validOvers) - 1];
+            $orderedIndices = $isNewestFirst ? array_reverse(array_keys($items)) : array_keys($items);
+
+            $prevOver = null;
+            $lastBreakPos = null;
+            foreach ($orderedIndices as $pos => $origIdx) {
+                $ov = $oversList[$origIdx];
+                if ($ov === null) {
+                    continue;
+                }
+                if ($prevOver !== null && ($prevOver - $ov) > 5.0) {
+                    $lastBreakPos = $pos;
+                }
+                $prevOver = $ov;
+            }
+
+            if ($lastBreakPos !== null) {
+                $keptIndices = array_slice($orderedIndices, $lastBreakPos);
+                if ($isNewestFirst) {
+                    $keptIndices = array_reverse($keptIndices);
+                }
+
+                return array_values(array_map(static fn (int $idx): array => $items[$idx], $keptIndices));
+            }
+        }
+
+        // 4. Last resort: if 2nd+ innings and we know current batting team's overs, drop balls beyond curOvers + 1
+        if ($targetInnings !== null && (int) $targetInnings >= 2 && !empty($inningsList)) {
+            $lastInn = end($inningsList);
+            $curOvStr = self::firstNonEmptyString([$lastInn['overs'] ?? null, $lastInn['over'] ?? null]);
+            $curOvFloat = is_numeric($curOvStr) ? (float) $curOvStr : 0.0;
+            if ($curOvFloat > 0) {
+                return array_values(array_filter($items, static function (array $item) use ($extractOverFloat, $curOvFloat): bool {
+                    $ov = $extractOverFloat($item);
+
+                    return $ov === null || $ov <= ($curOvFloat + 1.0);
+                }));
+            }
+        }
+
+        return $items;
+    }
+
+    /**
      * Format a team's score with overs in "156/4 (38.4)" format, never appending "(0)" or "(0.0)".
      */
-    public static function formatScoreWithOvers(string $score, array $match, string $side = 'home', array $commentaryData = []): string
-    {
+    public static function formatScoreWithOvers(
+        string $score,
+        array $match,
+        string $side = 'home',
+        array $commentaryData = [],
+        ?string $explicitOvers = null,
+        array $scorecardData = []
+    ): string {
         $score = trim($score);
         if ($score === '') {
             return '';
+        }
+
+        if ($explicitOvers !== null) {
+            $explicitClean = trim(str_ireplace(['overs', 'ovs', 'ov', '(', ')'], '', $explicitOvers));
+            if ($explicitClean !== '' && is_numeric($explicitClean) && (float) $explicitClean > 0) {
+                if (preg_match('/\(([\d.]+)\)\s*$/', $score)) {
+                    return $score;
+                }
+
+                return "{$score} ({$explicitClean})";
+            }
         }
 
         // If score already has non-zero overs in parentheses, keep it
@@ -748,29 +1013,48 @@ class MatchStateNormalizer
 
         $overs = '';
 
-        // 1. Try event_service_home / event_service_away
-        $serviceField = $side === 'home'
-            ? (string) ($match['event_service_home'] ?? '')
-            : (string) ($match['event_service_away'] ?? '');
-        if ($serviceField !== '' && preg_match('/\(([\d.]+)\)/', $serviceField, $m) && (float) $m[1] > 0) {
-            $overs = $m[1];
+        // 1. Try per-team overs from scorecardData (or $match['scorecard'])
+        $scSource = !empty($scorecardData) ? $scorecardData : (is_array($match['scorecard'] ?? null) ? $match['scorecard'] : []);
+        if (!empty($scSource)) {
+            $scOvers = self::extractTeamOversFromScorecard($scSource, $match, $side);
+            if ($scOvers !== null) {
+                $overs = $scOvers;
+            }
         }
 
-        // 2. Try extra.total if available
-        if ($overs === '' && !empty($match['extra']['total'])) {
-            $extraTotal = (string) $match['extra']['total'];
-            if (preg_match('/\(([\d.]+)\)/', $extraTotal, $m) && (float) $m[1] > 0) {
+        // 2. Try event_service_home / event_service_away ONLY for this side
+        if ($overs === '') {
+            $serviceField = $side === 'home'
+                ? (string) ($match['event_service_home'] ?? '')
+                : (string) ($match['event_service_away'] ?? '');
+            if ($serviceField !== '' && preg_match('/\(([\d.]+)\)/', $serviceField, $m) && (float) $m[1] > 0) {
                 $overs = $m[1];
             }
         }
 
-        // 3. Fallback to last commentary overs
+        // 3. Fallback to filtered commentary ONLY if this side is the current batting team (or no scorecard exists)
         if ($overs === '' && !empty($commentaryData)) {
-            $first = reset($commentaryData);
-            if (is_array($first)) {
-                $commOver = trim((string) ($first['overs'] ?? $first['over'] ?? ''));
-                if ($commOver !== '' && is_numeric($commOver) && (float) $commOver > 0) {
-                    $overs = $commOver;
+            $filtered = self::filterCommentaryToCurrentInnings($commentaryData, null, $scSource, $match);
+            $inningsList = self::extractInningsList($scSource);
+            $canUseComm = empty($inningsList);
+            if (!$canUseComm) {
+                $lastInn = end($inningsList);
+                $curBatTeam = self::firstNonEmptyString([
+                    $lastInn['batting_team'] ?? null,
+                    $lastInn['bat_team'] ?? null,
+                    $lastInn['team_name'] ?? null,
+                ]);
+                $teamName = $side === 'home' ? (string) ($match['team_a'] ?? '') : (string) ($match['team_b'] ?? '');
+                $teamShort = $side === 'home' ? (string) ($match['team_a_short'] ?? '') : (string) ($match['team_b_short'] ?? '');
+                $canUseComm = $curBatTeam !== '' && self::teamMatchesInning($curBatTeam, $teamName, $teamShort);
+            }
+            if ($canUseComm && !empty($filtered)) {
+                $first = reset($filtered);
+                if (is_array($first)) {
+                    $commOver = trim((string) ($first['overs'] ?? $first['over'] ?? ''));
+                    if ($commOver !== '' && is_numeric($commOver) && (float) $commOver > 0) {
+                        $overs = $commOver;
+                    }
                 }
             }
         }
@@ -783,20 +1067,21 @@ class MatchStateNormalizer
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function buildRecentBallsGrouped(array $commentaryData, int $limit = 12): array
-    {
-        $newestFirst = self::extractRecentBallsFromCommentary($commentaryData, $limit);
-        if (empty($newestFirst)) {
+    public static function buildRecentBallsGrouped(
+        array $commentaryData,
+        int $limit = 12,
+        ?string $currentInnings = null,
+        array $scorecardData = [],
+        array $match = []
+    ): array {
+        $filteredCommentary = self::filterCommentaryToCurrentInnings($commentaryData, $currentInnings, $scorecardData, $match);
+        if (empty($filteredCommentary)) {
             return [];
         }
 
-        // Filter to only the current (newest) innings so different innings are never mixed
-        $currentInnings = trim((string) ($newestFirst[0]['innings'] ?? ''));
-        if ($currentInnings !== '') {
-            $newestFirst = array_values(array_filter(
-                $newestFirst,
-                static fn (array $b): bool => trim((string) ($b['innings'] ?? '')) === '' || trim((string) ($b['innings'] ?? '')) === $currentInnings
-            ));
+        $newestFirst = self::extractRecentBallsFromCommentary($filteredCommentary, $limit);
+        if (empty($newestFirst)) {
+            return [];
         }
 
         // Order left to right: Oldest to Newest
@@ -983,8 +1268,8 @@ class MatchStateNormalizer
             return (int) $ov * 6;
         };
 
-        $curRuns = (int) ($match['current_runs'] ?? $currentInning['runs'] ?? 0);
-        $curOvers = (string) ($match['current_overs'] ?? $currentInning['overs'] ?? '');
+        $curRuns = (int) ($currentInning['runs'] ?? $match['current_runs'] ?? 0);
+        $curOvers = (string) ($currentInning['overs'] ?? $match['current_overs'] ?? '');
         $curBalls = $oversToBalls($curOvers);
 
         // 1. Partnership
