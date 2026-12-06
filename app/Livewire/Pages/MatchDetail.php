@@ -309,17 +309,28 @@ class MatchDetail extends Component
             }
         }
 
+        // Current innings detection from scorecardData
+        $inningsList = MatchStateNormalizer::extractInningsList($scorecardData);
+        $currentInnings = null;
+        if (!empty($inningsList)) {
+            $lastInn = end($inningsList);
+            $innNo = trim((string) ($lastInn['innings_no'] ?? $lastInn['inning'] ?? $lastInn['innings'] ?? $lastInn['number'] ?? ''));
+            $currentInnings = $innNo !== '' ? $innNo : (string) count($inningsList);
+        }
+
         // Recent balls (last 12 balls, oldest to newest, grouped by over with separators & hollow circles)
         $recentBalls = [];
         $newestBall = null;
         try {
             if (!empty($commentaryData)) {
-                $recentBalls = MatchStateNormalizer::buildRecentBallsGrouped($commentaryData, 12);
-                $newestFirst = MatchStateNormalizer::extractRecentBallsFromCommentary($commentaryData, 1);
+                $filteredCommentary = MatchStateNormalizer::filterCommentaryToCurrentInnings($commentaryData, $currentInnings, $scorecardData, $match);
+                $recentBalls = MatchStateNormalizer::buildRecentBallsGrouped($filteredCommentary, 12, $currentInnings, $scorecardData, $match);
+                $newestFirst = MatchStateNormalizer::extractRecentBallsFromCommentary($filteredCommentary, 1);
                 $newestBall = $newestFirst[0] ?? null;
             } elseif (is_array($match['recent_balls'] ?? null) && !empty($match['recent_balls'])) {
-                $recentBalls = MatchStateNormalizer::buildRecentBallsGrouped($match['recent_balls'], 12);
-                $newestFirst = MatchStateNormalizer::extractRecentBallsFromCommentary($match['recent_balls'], 1);
+                $filteredRecent = MatchStateNormalizer::filterCommentaryToCurrentInnings($match['recent_balls'], $currentInnings, $scorecardData, $match);
+                $recentBalls = MatchStateNormalizer::buildRecentBallsGrouped($filteredRecent, 12, $currentInnings, $scorecardData, $match);
+                $newestFirst = MatchStateNormalizer::extractRecentBallsFromCommentary($filteredRecent, 1);
                 $newestBall = $newestFirst[0] ?? null;
             } else {
                 $overHistorySource = is_array($match['over_history'] ?? $match['overHistory'] ?? $match['recent_overs'] ?? null)
@@ -394,20 +405,26 @@ class MatchDetail extends Component
         $hasValidSession = !empty($sessionOver) && (int) $sessionOver > 0
             && (((float) ($sessionMin ?? 0) > 0) || ((float) ($sessionMax ?? 0) > 0));
 
-        // 1st vs 2nd innings context
+        // 1st vs 2nd innings context (per-team overs from scorecardData)
+        $homeOvers = MatchStateNormalizer::extractTeamOversFromScorecard($scorecardData, $match, 'home');
+        $awayOvers = MatchStateNormalizer::extractTeamOversFromScorecard($scorecardData, $match, 'away');
         $scoreA = MatchStateNormalizer::formatScoreWithOvers(
             trim((string) ($match['score_a'] ?? $match['team_a_scores'] ?? '')),
             $match,
             'home',
-            $commentaryData
+            $commentaryData,
+            $homeOvers,
+            $scorecardData
         );
         $scoreB = MatchStateNormalizer::formatScoreWithOvers(
             trim((string) ($match['score_b'] ?? $match['team_b_scores'] ?? '')),
             $match,
             'away',
-            $commentaryData
+            $commentaryData,
+            $awayOvers,
+            $scorecardData
         );
-        $isSecondInnings = $scoreA !== '' && $scoreB !== '';
+        $isSecondInnings = count($inningsList) >= 2 || ($scoreA !== '' && $scoreB !== '');
         $runNeeded = null;
         $overPending = null;
         $predicted8 = null;
