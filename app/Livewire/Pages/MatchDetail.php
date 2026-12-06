@@ -6,16 +6,21 @@ use App\Helpers\CricketMatchFormatter;
 use App\Helpers\CricketSlugHelper;
 use App\Http\Controllers\Cricket\CompletedMatchController;
 use App\Models\ManagedMatch;
+use App\Models\NewsArticle;
 use App\Services\Cricket\ApiCricketService;
 use App\Services\Cricket\CricketLiveApiService;
 use App\Services\Cricket\CricketUrlService;
 use App\Services\Cricket\MatchStateNormalizer;
 use App\Services\Seo\CricketSeoService;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Js;
 use Livewire\Component;
 
 class MatchDetail extends Component
 {
+    private const ALLOWED_TABS = ['commentary', 'scorecard', 'info', 'pointstable'];
+
     public string|int $matchId;
     public string $tab = 'scorecard';
     public ?string $seriesSlug = null;
@@ -26,7 +31,7 @@ class MatchDetail extends Component
 
     public function mount(
         string|int|null $matchId = null,
-        ?string $tab = 'live-line',
+        ?string $tab = 'scorecard',
         ?string $seriesSlug = null,
         ?string $matchSlug = null
     ): void {
@@ -38,13 +43,16 @@ class MatchDetail extends Component
             $resolved = CricketUrlService::resolveMatchId($matchSlug ?: $matchId);
         }
 
-        $this->matchId = $resolved ?? $matchId ?? 1;
+        $finalId = $resolved ?? $matchId;
+        if (empty($finalId) || !is_numeric($finalId) || (int) $finalId <= 0) {
+            abort(404, 'Match not found.');
+        }
+        $this->matchId = (int) $finalId;
 
         $requestedTab = strtolower(trim((string) $tab));
-        $allowedTabs = ['commentary', 'scorecard', 'squad', 'odds', 'info', 'pointstable'];
-        if (!in_array($requestedTab, $allowedTabs, true)) {
+        if (!in_array($requestedTab, self::ALLOWED_TABS, true)) {
             $requestedTab = CricketUrlService::normalizeTab($tab);
-            if (!in_array($requestedTab, $allowedTabs, true)) {
+            if (!in_array($requestedTab, self::ALLOWED_TABS, true)) {
                 $requestedTab = 'scorecard';
             }
         }
@@ -65,7 +73,7 @@ class MatchDetail extends Component
     public function setTab(string $tab): void
     {
         $cleanTab = strtolower(trim($tab));
-        if (!in_array($cleanTab, ['commentary', 'scorecard', 'squad', 'odds', 'info', 'pointstable'], true)) {
+        if (!in_array($cleanTab, self::ALLOWED_TABS, true)) {
             $cleanTab = 'scorecard';
         }
         $this->tab = $cleanTab;
@@ -76,7 +84,7 @@ class MatchDetail extends Component
                 'tab' => $cleanTab,
                 'matchSlug' => $this->matchSlug,
             ]);
-            $this->js("window.history.replaceState({}, '', '{$url}')");
+            $this->js('window.history.replaceState({}, "", ' . Js::from($url) . ');');
         }
     }
 
@@ -88,6 +96,66 @@ class MatchDetail extends Component
         }
 
         $match = $this->loadPayload($apiService);
+        $loadFailed = empty($match) && !$managed;
+        if ($loadFailed) {
+            Log::warning('MatchDetail: empty payload and no ManagedMatch record', ['match_id' => $this->matchId]);
+            $seoData = [
+                'title' => 'Match Not Available | Cricwire',
+                'robots' => 'noindex, nofollow',
+            ];
+
+            return view('livewire.pages.match-detail', [
+                'loadFailed' => true,
+                'match' => [],
+                'matchFacts' => [],
+                'scorecardData' => [],
+                'commentaryData' => [],
+                'commentaryLimit' => $this->commentaryLimit,
+                'pointsTable' => [],
+                'liveBatters' => [],
+                'liveBowlers' => [],
+                'partnershipText' => '',
+                'recentBalls' => [],
+                'lastBallLabel' => '•',
+                'isNoBall' => false,
+                'tossState' => ['show_toss_banner' => false, 'toss_text' => ''],
+                'isLive' => false,
+                'isFinished' => false,
+                'currentMatches' => [],
+                'latestNews' => collect(),
+                'isUpcoming' => false,
+                'isSecondInnings' => false,
+                'runNeeded' => null,
+                'overPending' => null,
+                'predicted8' => null,
+                'predicted9' => null,
+                'projectedScore' => null,
+                'winModalRow' => null,
+                'keyStats' => [],
+                'pollSeconds' => 0,
+                'teamAName' => 'Team A',
+                'teamBName' => 'Team B',
+                'teamAShort' => 'TBA',
+                'teamBShort' => 'TBB',
+                'scoreA' => '',
+                'scoreB' => '',
+                'winPctA' => null,
+                'winPctB' => null,
+                'hasWinProb' => false,
+                'favTeam' => '',
+                'minRate' => '-',
+                'maxRate' => '-',
+                'hasOdds' => false,
+                'hasValidSession' => false,
+                'sessionOver' => null,
+                'sessionMin' => '-',
+                'sessionMax' => '-',
+                'seoData' => $seoData,
+            ])->layout('components.layouts.app', [
+                'seoData' => $seoData,
+                'title' => $seoData['title'],
+            ]);
+        }
 
         // Live detection: event_live === "1" ALWAYS means the match is currently live
         $isEventLive = (string) ($match['event_live'] ?? '0') === '1' || ($match['is_live'] ?? false) === true;
@@ -144,7 +212,10 @@ class MatchDetail extends Component
                     }
                 }
             } catch (\Throwable $e) {
-                // Keep existing payload
+                Log::warning('MatchDetail: FinishedMatchController::getOrArchive failed', [
+                    'match_id' => $this->matchId,
+                    'error' => $e->getMessage(),
+                ]);
             }
         } else {
             if (empty($scorecardData)) {
@@ -152,6 +223,7 @@ class MatchDetail extends Component
                     $scRes = $apiService->getScorecard($this->matchId);
                     $scorecardData = is_array($scRes['innings'] ?? null) ? $scRes['innings'] : (is_array($scRes) ? $scRes : []);
                 } catch (\Throwable $e) {
+                    Log::warning('MatchDetail: getScorecard failed', ['match_id' => $this->matchId, 'error' => $e->getMessage()]);
                     $scorecardData = [];
                 }
             }
@@ -166,6 +238,7 @@ class MatchDetail extends Component
                             : (is_array($commRes['commentary'] ?? null) ? $commRes['commentary'] : []);
                     }
                 } catch (\Throwable $e) {
+                    Log::warning('MatchDetail: getCommentary failed', ['match_id' => $this->matchId, 'error' => $e->getMessage()]);
                     $commentaryData = [];
                 }
             }
@@ -173,12 +246,14 @@ class MatchDetail extends Component
 
         if (empty($matchFacts)) {
             try {
-                $fetchedFacts = $apiService->getMatchFacts($this->matchId, $match);
+                $fetchedFacts = Cache::remember("match_detail:facts:{$this->matchId}", 60, function () use ($apiService, $match) {
+                    return $apiService->getMatchFacts($this->matchId, $match);
+                });
                 if (is_array($fetchedFacts) && !empty($fetchedFacts)) {
                     $matchFacts = $fetchedFacts;
                 }
             } catch (\Throwable $e) {
-                // Keep empty
+                Log::warning('MatchDetail: getMatchFacts failed', ['match_id' => $this->matchId, 'error' => $e->getMessage()]);
             }
         }
 
@@ -279,12 +354,18 @@ class MatchDetail extends Component
         $isFinished = $this->isCompleted;
         $isUpcoming = !$isLive && !$isFinished;
 
-        $pollSeconds = $isLive ? match ($this->tab) {
-            'commentary' => 15,
-            'odds' => 20,
-            'scorecard' => 30,
-            default => 30,
-        } : ($tossState['show_toss_banner'] ? 15 : 0);
+        if ($isFinished) {
+            $pollSeconds = 0;
+        } elseif (in_array($this->tab, ['info', 'pointstable'], true) && empty($tossState['show_toss_banner'])) {
+            $pollSeconds = 0;
+        } elseif ($isLive) {
+            $pollSeconds = match ($this->tab) {
+                'commentary' => 15,
+                default => 30,
+            };
+        } else {
+            $pollSeconds = !empty($tossState['show_toss_banner']) ? 15 : 0;
+        }
 
         // Team names
         $teamAName = trim((string) ($match['team_a'] ?? $match['team1'] ?? 'Team A'));
@@ -390,6 +471,34 @@ class MatchDetail extends Component
         // Points Table (if available in match/series)
         $pointsTable = is_array($match['points_table'] ?? null) ? $match['points_table'] : [];
 
+        // Current Matches Slider (cached 60s)
+        $currentMatches = [];
+        try {
+            $homeData = Cache::remember('match_detail:home_dashboard_live', 60, fn () => $apiService->getHomeDashboardData());
+            $liveList = is_array($homeData['live'] ?? null) ? $homeData['live'] : [];
+            $currentMatches = array_values(array_slice(array_filter($liveList, function ($m) {
+                return (string) ($m['match_id'] ?? $m['event_key'] ?? '') !== (string) $this->matchId;
+            }), 0, 10));
+        } catch (\Throwable $e) {
+            Log::warning('MatchDetail: getHomeDashboardData failed', ['match_id' => $this->matchId, 'error' => $e->getMessage()]);
+            $currentMatches = [];
+        }
+
+        // Latest News Slider (cached 60s)
+        $latestNews = collect();
+        try {
+            $latestNews = Cache::remember('match_detail:latest_news', 60, function () {
+                return NewsArticle::query()
+                    ->where('is_published', true)
+                    ->latest('published_at')
+                    ->take(8)
+                    ->get();
+            });
+        } catch (\Throwable $e) {
+            Log::warning('MatchDetail: latestNews query failed', ['error' => $e->getMessage()]);
+            $latestNews = collect();
+        }
+
         // SEO
         try {
             $seoData = class_exists(CricketSeoService::class)
@@ -403,6 +512,7 @@ class MatchDetail extends Component
         }
 
         return view('livewire.pages.match-detail', [
+            'loadFailed' => false,
             'match' => $match,
             'matchFacts' => $matchFacts,
             'scorecardData' => $scorecardData,
@@ -418,6 +528,8 @@ class MatchDetail extends Component
             'tossState' => $tossState,
             'isLive' => $isLive,
             'isFinished' => $isFinished,
+            'currentMatches' => $currentMatches,
+            'latestNews' => $latestNews,
             'isUpcoming' => $isUpcoming,
             'isSecondInnings' => $isSecondInnings,
             'runNeeded' => $runNeeded,
@@ -462,6 +574,7 @@ class MatchDetail extends Component
             }
             return is_array($payload) ? $payload : [];
         } catch (\Throwable $e) {
+            Log::warning('MatchDetail: loadPayload failed', ['match_id' => $this->matchId, 'error' => $e->getMessage()]);
             return [];
         }
     }
@@ -484,10 +597,17 @@ class MatchDetail extends Component
         $fav = strtolower(trim((string) ($match['fav_team'] ?? '')));
         $minRate = (float) ($match['min_rate'] ?? $match['rate_min'] ?? 0);
         if ($minRate > 0) {
+            // Rate format: >10 is paise/Indian odds (e.g. 50 -> 1.50), <1 is fractional offset (0.50 -> 1.50), else decimal.
             $decimal = $minRate > 10 ? (1 + ($minRate / 100)) : ($minRate < 1 ? 1 + $minRate : $minRate);
             $implied = (int) max(5, min(95, round(100 / max(1.01, $decimal))));
-            if ($fav !== '' && str_contains($fav, strtolower($teamBShort))) {
-                return [100 - $implied, $implied, true];
+            if ($fav !== '') {
+                $teamBFull = strtolower(trim((string) ($match['team_b'] ?? $match['team2'] ?? '')));
+                $teamBLower = strtolower(trim($teamBShort));
+                $isTeamBFav = ($teamBLower !== '' && ($fav === $teamBLower || preg_match('/\b' . preg_quote($teamBLower, '/') . '\b/', $fav)))
+                    || ($teamBFull !== '' && ($fav === $teamBFull || preg_match('/\b' . preg_quote($teamBFull, '/') . '\b/', $fav)));
+                if ($isTeamBFav) {
+                    return [100 - $implied, $implied, true];
+                }
             }
             return [$implied, 100 - $implied, true];
         }

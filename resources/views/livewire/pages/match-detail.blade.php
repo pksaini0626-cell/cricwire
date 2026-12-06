@@ -1,7 +1,31 @@
 @php
-    $seriesName = trim((string) ($match['series_name'] ?? $match['series'] ?? 'Cricket Match'));
+    $seriesName = trim((string) ($match['league_name'] ?? $match['series_name'] ?? $match['series'] ?? 'Cricket Match'));
+    $leagueSeason = trim((string) ($match['league_season'] ?? ''));
+    $leagueDisplay = $seriesName . ($leagueSeason !== '' && !str_contains($seriesName, $leagueSeason) ? ' / ' . $leagueSeason : '');
+    $homeTeamName = trim((string) ($match['event_home_team'] ?? $teamAName ?? 'Team A'));
+    $awayTeamName = trim((string) ($match['event_away_team'] ?? $teamBName ?? 'Team B'));
+    $eventType = trim((string) ($match['event_type'] ?? $match['format'] ?? $match['match_type'] ?? ''));
+    $matchTitleLine = "{$homeTeamName} VS {$awayTeamName}" . ($eventType !== '' ? " - {$eventType}" : '') . ($leagueSeason !== '' ? " {$leagueSeason}" : '');
+
+    $homeLogo = trim((string) ($match['event_home_team_logo'] ?? $match['team_a_img'] ?? ''));
+    $awayLogo = trim((string) ($match['event_away_team_logo'] ?? $match['team_b_img'] ?? ''));
+    $makeInitials = static function (string $name): string {
+        $words = preg_split('/\s+/', trim($name)) ?: [];
+        if (count($words) >= 2) {
+            return strtoupper(mb_substr($words[0], 0, 1) . mb_substr(end($words), 0, 1));
+        }
+        return strtoupper(mb_substr($name, 0, 2));
+    };
+    $homeInitials = $makeInitials($homeTeamName);
+    $awayInitials = $makeInitials($awayTeamName);
+
+    $eventStatusRaw = trim((string) ($match['event_status'] ?? ''));
+    $eventStatusLower = strtolower($eventStatusRaw);
+    $eventLiveFlag = (string) ($match['event_live'] ?? ($isLive ? '1' : '0'));
+    $isEventFinished = $eventLiveFlag === '0' && $isFinished;
+
     $matchDesc = trim((string) ($match['match_desc'] ?? $match['matchs'] ?? $match['format'] ?? ''));
-    $statusNote = trim((string) ($match['result'] ?? $match['need_run_ball'] ?? $match['status'] ?? ''));
+    $statusNote = trim((string) ($match['event_status_info'] ?? $match['result'] ?? $match['need_run_ball'] ?? $match['status'] ?? ''));
     $tossText = trim((string) ($tossState['toss_text'] ?? $match['toss'] ?? ''));
     $venueText = trim((string) ($matchFacts['venue'] ?? $match['venue'] ?? ''));
     if (strtolower($venueText) === 'venue info') {
@@ -13,8 +37,8 @@
         : trim((string) ($match['umpire'] ?? $matchFacts['umpires'] ?? ''));
     $refereeText = trim((string) ($match['referee'] ?? $matchFacts['referee'] ?? ''));
     $scheduledText = trim((string) ($match['start_time_ist'] ?? $match['match_date'] ?? $match['date_wise'] ?? ''));
-    $momText = trim((string) ($match['man_of_the_match'] ?? $match['mom'] ?? $matchFacts['man_of_the_match'] ?? $matchFacts['mom'] ?? ''));
-    $resultText = trim((string) ($match['result'] ?? ($isFinished ? ($match['status'] ?? '') : '')));
+    $momText = trim((string) ($match['event_man_of_match'] ?? $match['man_of_the_match'] ?? $match['mom'] ?? $matchFacts['man_of_the_match'] ?? $matchFacts['mom'] ?? ''));
+    $resultText = trim((string) ($match['event_status_info'] ?? $match['result'] ?? ($isFinished ? ($match['status'] ?? '') : '')));
 
     $lastUpper = strtoupper($lastBallLabel);
     $centerBallClass = match (true) {
@@ -25,56 +49,89 @@
     };
 @endphp
 
+<style>
+    .cw-recent-balls-strip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        overflow-x: auto;
+        white-space: nowrap;
+        padding: 8px 4px;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        -webkit-overflow-scrolling: touch;
+        scroll-snap-type: x proximity;
+        cursor: grab;
+        user-select: none;
+    }
+    .cw-recent-balls-strip::-webkit-scrollbar {
+        display: none;
+    }
+    .cw-recent-balls-strip.is-dragging {
+        cursor: grabbing;
+    }
+</style>
+
 <div
     class="min-h-screen bg-[#070B12] text-[#F8FAFC] flex flex-col"
     @if($pollSeconds > 0) wire:poll.{{ $pollSeconds }}s @endif
     x-data="{
-        activeTab: '{{ $tab }}',
-        audioOn: false,
-        winProb: @js($match['win_probability'] ?? ['available' => false]),
-        toggleAudio() {
-            this.audioOn = !this.audioOn;
-            if (this.audioOn && 'speechSynthesis' in window) {
-                const u = new SpeechSynthesisUtterance('Audio commentary enabled');
-                u.rate = 1.05;
-                window.speechSynthesis.speak(u);
-            } else if ('speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-            }
-        }
+        winProb: @js($match['win_probability'] ?? ['available' => false])
     }"
 >
     <x-header />
 
     <main class="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 py-3.5 pb-24 sm:pb-12">
+        @if(!empty($loadFailed))
+            <section class="rounded-2xl bg-[#111B2B] border border-[#253248] p-6 text-center space-y-3 my-6">
+                <p class="text-sm text-slate-300">Score unavailable right now. Please refresh.</p>
+                <button
+                    type="button"
+                    wire:click="$refresh"
+                    class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-semibold hover:bg-amber-400 transition"
+                >
+                    Retry
+                </button>
+            </section>
+        @else
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             <div class="lg:col-span-8 space-y-3">
-        <!-- Top Breadcrumb -->
-        <div class="flex items-center justify-between gap-2 text-xs text-slate-400">
-            <a href="{{ route('home') }}" wire:navigate class="inline-flex items-center gap-1 hover:text-amber-400 transition">
-                <span>←</span>
-                <span>Live Scores</span>
-            </a>
-            <span class="truncate text-slate-400">{{ $seriesName }}</span>
+        <!-- Top Breadcrumb & Match Hierarchy -->
+        <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2 text-xs text-slate-400">
+                <a href="{{ route('home') }}" wire:navigate class="inline-flex items-center gap-1 hover:text-amber-400 transition">
+                    <span>←</span>
+                    <span>Live Scores</span>
+                </a>
+                <span class="truncate text-slate-400">{{ $leagueDisplay }}</span>
+            </div>
+            <h1 class="text-sm sm:text-base font-bold text-white tracking-tight">{{ $matchTitleLine }}</h1>
         </div>
 
         <!-- 1. MATCH SCREEN BOX -->
         <section class="rounded-2xl bg-[#111B2B] border {{ $isNoBall ? 'border-amber-400 animate-pulse' : 'border-[#253248]' }} p-3.5 sm:p-4 shadow-lg flex flex-col justify-between min-h-[156px]">
-            <!-- Top Row: Left Audio Toggle | Right Live Indicator (12px, 2px green blinking dot) -->
-            <div class="flex items-center justify-between gap-2">
-                <button
-                    type="button"
-                    @click="toggleAudio()"
-                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-700/70 text-xs text-slate-300 hover:text-white transition"
-                    :aria-pressed="audioOn.toString()"
-                >
-                    <span x-text="audioOn ? '🔊' : '🔇'">🔇</span>
-                    <span x-text="audioOn ? 'Audio On' : 'Audio Off'">Audio Off</span>
-                </button>
+            <!-- Top Row: Right Live Indicator (12px, 2px green blinking dot) -->
+            <div class="flex items-center justify-end gap-2">
 
-                @if($isLive)
+                @if($eventStatusLower === 'not covered live')
+                    {{-- Hidden when Not covered Live --}}
+                @elseif($eventStatusLower === 'stumps')
+                    <div class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-400">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                        <span>Stumps</span>
+                    </div>
+                @elseif($eventStatusLower === 'innings break')
+                    <div class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-300">
+                        <span>⏸</span>
+                        <span>Innings Break</span>
+                    </div>
+                @elseif($eventStatusLower === 'cancelled')
+                    <span class="text-xs font-medium text-rose-400">Cancelled</span>
+                @elseif($eventStatusLower === 'delayed')
+                    <span class="text-xs font-medium text-amber-400">Delayed</span>
+                @elseif($eventStatusLower === 'in progress' || $isLive)
                     <div class="inline-flex items-center gap-1.5 text-xs font-normal text-emerald-400">
-                        <span class="w-[2px] h-[2px] rounded-full bg-emerald-400 animate-ping"></span>
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
                         <span>live</span>
                     </div>
                 @elseif($isFinished)
@@ -99,52 +156,39 @@
                 @endif
             </div>
 
-            <!-- Bottom: Team 1 Score & Team 2 Score (only Team 1 if Team 2 hasn't started) -->
+            <!-- Bottom: Team 1 Score & Team 2 Score with Logos / Initials Fallback -->
             <div class="flex items-center justify-between gap-3 pt-2.5 border-t border-slate-800/80 text-xs sm:text-sm">
-                <div class="font-mono text-slate-100 truncate">
+                <div class="flex items-center gap-2 font-mono text-slate-100 truncate">
+                    @if($homeLogo !== '')
+                        <img src="{{ $homeLogo }}" alt="{{ $homeTeamName }}" width="24" height="24" class="w-6 h-6 rounded-full object-cover bg-slate-800 shrink-0" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                        <span style="display:none" class="w-6 h-6 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-bold items-center justify-center shrink-0">{{ $homeInitials }}</span>
+                    @else
+                        <span class="w-6 h-6 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-bold flex items-center justify-center shrink-0">{{ $homeInitials }}</span>
+                    @endif
                     <span class="text-amber-400 font-medium">{{ $teamAShort }}</span>
-                    <span class="ml-1">{{ $scoreA !== '' ? $scoreA : ($isUpcoming ? 'Yet to bat' : '-') }}</span>
+                    <span>{{ $scoreA !== '' ? $scoreA : ($isUpcoming ? 'Yet to bat' : '-') }}</span>
                 </div>
                 @if($scoreB !== '')
-                    <div class="font-mono text-slate-100 truncate text-right">
+                    <div class="flex items-center gap-2 font-mono text-slate-100 truncate text-right">
                         <span class="text-cyan-400 font-medium">{{ $teamBShort }}</span>
-                        <span class="ml-1">{{ $scoreB }}</span>
+                        <span>{{ $scoreB }}</span>
+                        @if($awayLogo !== '')
+                            <img src="{{ $awayLogo }}" alt="{{ $awayTeamName }}" width="24" height="24" class="w-6 h-6 rounded-full object-cover bg-slate-800 shrink-0" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                            <span style="display:none" class="w-6 h-6 rounded-full bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 text-[10px] font-bold items-center justify-center shrink-0">{{ $awayInitials }}</span>
+                        @else
+                            <span class="w-6 h-6 rounded-full bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 text-[10px] font-bold flex items-center justify-center shrink-0">{{ $awayInitials }}</span>
+                        @endif
                     </div>
                 @endif
             </div>
         </section>
 
         @if($isFinished && $momText !== '')
-            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                <span class="text-slate-400">🏆 Man of the Match</span>
-                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
-            </section>
+            <x-mom-card :momText="$momText" />
         @endif
 
         <!-- 2. RECENT BALLS SLIDER (Last 12 Balls, Grouped by Over, No Visible Scrollbar) -->
         @if(!empty($recentBalls))
-            <style>
-                .cw-recent-balls-strip {
-                    display: flex;
-                    align-items: center;
-                    gap: 6px;
-                    overflow-x: auto;
-                    white-space: nowrap;
-                    padding: 8px 4px;
-                    scrollbar-width: none;
-                    -ms-overflow-style: none;
-                    -webkit-overflow-scrolling: touch;
-                    scroll-snap-type: x proximity;
-                    cursor: grab;
-                    user-select: none;
-                }
-                .cw-recent-balls-strip::-webkit-scrollbar {
-                    display: none;
-                }
-                .cw-recent-balls-strip.is-dragging {
-                    cursor: grabbing;
-                }
-            </style>
             <section class="rounded-xl bg-[#111B2B] border border-[#253248] px-3 py-1.5">
                 <div
                     x-data="{
@@ -168,6 +212,21 @@
                             this.isDown = false;
                             $el.classList.remove('is-dragging');
                         },
+                        onTouchStart(e) {
+                            if (!e.touches || !e.touches.length) return;
+                            this.isDown = true;
+                            this.startX = e.touches[0].pageX - $el.offsetLeft;
+                            this.startScroll = $el.scrollLeft;
+                        },
+                        onTouchMove(e) {
+                            if (!this.isDown || !e.touches || !e.touches.length) return;
+                            const x = e.touches[0].pageX - $el.offsetLeft;
+                            const dx = x - this.startX;
+                            $el.scrollLeft = this.startScroll - dx;
+                        },
+                        onTouchEnd() {
+                            this.isDown = false;
+                        },
                         onWheel(e) {
                             if (e.deltaY !== 0) {
                                 $el.scrollLeft += e.deltaY;
@@ -179,6 +238,9 @@
                     @mousemove="onMouseMove($event)"
                     @mouseup="onMouseUp()"
                     @mouseleave="onMouseUp()"
+                    @touchstart.passive="onTouchStart($event)"
+                    @touchmove.passive="onTouchMove($event)"
+                    @touchend="onTouchEnd()"
                     @wheel="onWheel($event)"
                     class="cw-recent-balls-strip"
                 >
@@ -217,13 +279,6 @@
                     @endforeach
                 </div>
             </section>
-
-        @if($isFinished && $momText !== '')
-            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                <span class="text-slate-400">🏆 Man of the Match</span>
-                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
-            </section>
-        @endif
         @endif
 
         @if($isLive && \App\Helpers\SystemSetting::isMarketRatesEnabled())
@@ -296,47 +351,6 @@
                 <span>Run needed <span class="font-mono text-amber-400 font-medium">{{ $runNeeded ?? '-' }}</span></span>
                 <span>Over pending <span class="font-mono text-cyan-400 font-medium">{{ $overPending ?? '-' }}</span></span>
             </section>
-
-        @if($isFinished && $momText !== '')
-            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                <span class="text-slate-400">🏆 Man of the Match</span>
-                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
-            </section>
-        @endif
-        @elseif(!empty($projectedScore))
-            <section class="rounded-xl bg-[#111B2B] border border-[#253248] px-3.5 py-2.5 space-y-2">
-                <div class="flex items-center justify-between text-xs">
-                    <span class="font-semibold text-slate-200">Projected Score</span>
-                    <span class="text-[11px] text-slate-400">If team continues at this rate</span>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-xs text-center border-collapse">
-                        <thead>
-                            <tr class="text-slate-400 border-b border-slate-800">
-                                <th class="py-1 text-left font-medium">Run Rate</th>
-                                @foreach($projectedScore['columns'] as $col)
-                                    <th class="py-1 font-mono {{ $col['is_crr'] ? 'text-amber-400 font-bold' : '' }}">{{ $col['rate_label'] }}</th>
-                                @endforeach
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr class="text-slate-200">
-                                <td class="py-1 text-left font-medium">{{ $projectedScore['total_overs'] }} Overs</td>
-                                @foreach($projectedScore['columns'] as $col)
-                                    <td class="py-1 font-mono {{ $col['is_crr'] ? 'text-amber-400 font-bold' : '' }}">{{ $col['projected'] }}</td>
-                                @endforeach
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-
-        @if($isFinished && $momText !== '')
-            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                <span class="text-slate-400">🏆 Man of the Match</span>
-                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
-            </section>
-        @endif
         @endif
 
         <!-- 4. LIVE BATTERS, PARTNERSHIP & BOWLER -->
@@ -406,20 +420,6 @@
                     </div>
                 @endif
             </section>
-
-        @if($isFinished && $momText !== '')
-            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                <span class="text-slate-400">🏆 Man of the Match</span>
-                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
-            </section>
-        @endif
-        @endif
-
-        @if($isFinished && $momText !== '')
-            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                <span class="text-slate-400">🏆 Man of the Match</span>
-                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
-            </section>
         @endif
 
         <!-- 6. SESSION SECTION (ONLY rendered when session is available) -->
@@ -434,13 +434,6 @@
                     <span class="bg-emerald-600 text-white font-mono text-xs px-3 py-1.5 rounded-lg min-w-[48px] text-center">{{ $sessionMax }}</span>
                 </div>
             </section>
-
-        @if($isFinished && $momText !== '')
-            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                <span class="text-slate-400">🏆 Man of the Match</span>
-                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
-            </section>
-        @endif
         @endif
 
         <!-- 7. NAV TABS: Commentary | Scorecard | Info | Points Table -->
@@ -448,9 +441,8 @@
             @foreach(['commentary' => 'Commentary', 'scorecard' => 'Scorecard', 'info' => 'Info', 'pointstable' => 'Points Table'] as $tKey => $tLabel)
                 <button
                     type="button"
-                    @click="activeTab = '{{ $tKey }}'"
                     wire:click="setTab('{{ $tKey }}')"
-                    :class="activeTab === '{{ $tKey }}' ? 'bg-amber-500 text-slate-950 font-medium' : 'text-slate-300 hover:text-white'"
+                    :class="$wire.tab === '{{ $tKey }}' ? 'bg-amber-500 text-slate-950 font-medium' : 'text-slate-300 hover:text-white'"
                     class="py-2 px-1.5 rounded-lg text-[11px] sm:text-xs transition text-center truncate"
                 >
                     {{ $tLabel }}
@@ -461,13 +453,13 @@
         <!-- TAB CONTENT -->
         <section class="rounded-2xl bg-[#111B2B] border border-[#253248] p-3.5 sm:p-4 text-xs">
             <!-- Commentary Tab -->
-            <div x-show="activeTab === 'commentary'" class="space-y-2">
+            <div x-show="$wire.tab === 'commentary'" x-cloak class="space-y-2">
                 @if($isFinished && empty($commentaryData))
                     <p class="text-slate-400">Commentary is archived for completed matches.</p>
                 @elseif(empty($commentaryData))
                     <p class="text-slate-400">Ball-by-ball commentary will appear once play begins.</p>
                 @else
-                    <div class="space-y-2">
+                    <div class="space-y-2" wire:key="commentary-list-{{ $matchId }}">
                         @foreach(array_slice($commentaryData, 0, $commentaryLimit) as $comm)
                             @php
                                 if (!is_array($comm)) continue;
@@ -502,7 +494,7 @@
             </div>
 
             <!-- Scorecard Tab -->
-            <div x-show="activeTab === 'scorecard'" class="space-y-4">
+            <div x-show="$wire.tab === 'scorecard'" x-cloak class="space-y-4">
                 @php
                     $inningsSource = isset($scorecardData['innings']) && is_array($scorecardData['innings'])
                         ? $scorecardData['innings']
@@ -633,7 +625,7 @@
             </div>
 
             <!-- Info Tab (Full table with '-' fallback, Man of the Match if finished, Match Result at the end) -->
-            <div x-show="activeTab === 'info'">
+            <div x-show="$wire.tab === 'info'" x-cloak>
                 <dl class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
                         <dt class="text-[11px] text-slate-500">Match</dt>
@@ -681,7 +673,7 @@
             </div>
 
             <!-- Points Table Tab -->
-            <div x-show="activeTab === 'pointstable'">
+            <div x-show="$wire.tab === 'pointstable'" x-cloak>
                 @if(empty($pointsTable))
                     <p class="text-slate-400">Points table is not available for this match.</p>
                 @else
@@ -716,13 +708,6 @@
                 @endif
             </div>
         </section>
-
-        @if($isFinished && $momText !== '')
-            <section class="rounded-xl bg-[#111B2B] border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                <span class="text-slate-400">🏆 Man of the Match</span>
-                <span class="text-amber-400 font-medium truncate">{{ $momText }}</span>
-            </section>
-        @endif
             </div>
 
             <!-- RIGHT SIDEBAR (4 cols sticky on desktop, stacked below on mobile) -->
@@ -818,6 +803,78 @@
                 </section>
             </aside>
         </div>
+
+        <!-- CURRENT MATCHES SLIDER (Draggable) -->
+        @if(!empty($currentMatches))
+            <section class="mt-6 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-white uppercase tracking-wider">Current Matches</h2>
+                    <a href="{{ route('home') }}" wire:navigate class="text-xs text-amber-400 hover:underline">View All</a>
+                </div>
+                <div
+                    x-data="{
+                        isDown: false, startX: 0, startScroll: 0,
+                        down(e) { this.isDown = true; this.startX = e.pageX - $el.offsetLeft; this.startScroll = $el.scrollLeft; },
+                        move(e) { if (!this.isDown) return; e.preventDefault(); $el.scrollLeft = this.startScroll - (e.pageX - $el.offsetLeft - this.startX); },
+                        up() { this.isDown = false; }
+                    }"
+                    @mousedown="down($event)" @mousemove="move($event)" @mouseup="up()" @mouseleave="up()"
+                    class="flex gap-3 overflow-x-auto pb-2 cursor-grab active:cursor-grabbing select-none"
+                    style="scrollbar-width: none;"
+                >
+                    @foreach($currentMatches as $cm)
+                        @php
+                            $cmId = $cm['match_id'] ?? $cm['event_key'] ?? '';
+                            $cmUrl = \App\Services\Cricket\CricketUrlService::matchUrl($cm);
+                            $cmTitle = trim((string) ($cm['team_a_short'] ?? $cm['team_a'] ?? 'T1')) . ' vs ' . trim((string) ($cm['team_b_short'] ?? $cm['team_b'] ?? 'T2'));
+                            $cmStatus = trim((string) ($cm['event_status'] ?? $cm['status'] ?? 'Live'));
+                        @endphp
+                        <a href="{{ $cmUrl }}" wire:navigate class="min-w-[220px] max-w-[240px] shrink-0 rounded-xl bg-[#111B2B] border border-[#253248] hover:border-amber-400/50 p-3 space-y-1.5 transition">
+                            <div class="flex items-center justify-between gap-2 text-[11px]">
+                                <span class="text-emerald-400 font-medium truncate">{{ $cmStatus }}</span>
+                                <span class="text-slate-500">{{ strtoupper((string) ($cm['format'] ?? $cm['event_type'] ?? '')) }}</span>
+                            </div>
+                            <div class="text-xs font-semibold text-white truncate">{{ $cmTitle }}</div>
+                            <div class="text-[11px] font-mono text-slate-300 truncate">{{ $cm['score_a'] ?? '' }} {{ !empty($cm['score_b']) ? '• ' . $cm['score_b'] : '' }}</div>
+                        </a>
+                    @endforeach
+                </div>
+            </section>
+        @endif
+
+        <!-- LATEST NEWS SLIDER (Draggable) -->
+        @if(isset($latestNews) && $latestNews->isNotEmpty())
+            <section class="mt-6 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-white uppercase tracking-wider">Latest News</h2>
+                    <a href="{{ route('news.index') }}" wire:navigate class="text-xs text-amber-400 hover:underline">All News</a>
+                </div>
+                <div
+                    x-data="{
+                        isDown: false, startX: 0, startScroll: 0,
+                        down(e) { this.isDown = true; this.startX = e.pageX - $el.offsetLeft; this.startScroll = $el.scrollLeft; },
+                        move(e) { if (!this.isDown) return; e.preventDefault(); $el.scrollLeft = this.startScroll - (e.pageX - $el.offsetLeft - this.startX); },
+                        up() { this.isDown = false; }
+                    }"
+                    @mousedown="down($event)" @mousemove="move($event)" @mouseup="up()" @mouseleave="up()"
+                    class="flex gap-3 overflow-x-auto pb-2 cursor-grab active:cursor-grabbing select-none"
+                    style="scrollbar-width: none;"
+                >
+                    @foreach($latestNews as $article)
+                        <a href="{{ route('news.show', ['slug' => $article->slug]) }}" wire:navigate class="min-w-[240px] max-w-[260px] shrink-0 rounded-xl bg-[#111B2B] border border-[#253248] hover:border-amber-400/50 overflow-hidden transition flex flex-col">
+                            @if(!empty($article->image_url))
+                                <img src="{{ $article->image_url }}" alt="{{ $article->title }}" class="w-full h-28 object-cover bg-slate-900" loading="lazy">
+                            @endif
+                            <div class="p-3 space-y-1 flex-1 flex flex-col justify-between">
+                                <h3 class="text-xs font-semibold text-white line-clamp-2">{{ $article->title }}</h3>
+                                <span class="text-[10px] text-slate-400">{{ optional($article->published_at)->diffForHumans() ?? '' }}</span>
+                            </div>
+                        </a>
+                    @endforeach
+                </div>
+            </section>
+        @endif
+        @endif
     </main>
 
     <x-footer />
