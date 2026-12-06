@@ -861,7 +861,7 @@
                     style="scrollbar-width: none;"
                 >
                     @foreach($latestNews as $article)
-                        <a href="{{ route('news.show', ['slug' => $article->slug]) }}" wire:navigate class="min-w-[240px] max-w-[260px] shrink-0 rounded-xl bg-[#111B2B] border border-[#253248] hover:border-amber-400/50 overflow-hidden transition flex flex-col">
+                        <a href="{{ route('news.show', ['article' => $article]) }}" wire:navigate class="min-w-[240px] max-w-[260px] shrink-0 rounded-xl bg-[#111B2B] border border-[#253248] hover:border-amber-400/50 overflow-hidden transition flex flex-col">
                             @if(!empty($article->image_url))
                                 <img src="{{ $article->image_url }}" alt="{{ $article->title }}" class="w-full h-28 object-cover bg-slate-900" loading="lazy">
                             @endif
