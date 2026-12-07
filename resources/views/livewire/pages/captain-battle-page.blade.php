@@ -45,6 +45,22 @@
                         ⚠️ Minimum <strong>100 CricGems</strong> required to start or accept a battle. Earn gems via daily streaks on <a href="{{ route('more') }}" wire:navigate class="underline text-amber-300 font-bold">Profile &amp; Rewards</a>.
                     </div>
                 @endif
+
+                <!-- Simple How It Works -->
+                <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div class="p-3 rounded-xl bg-slate-950/70 border border-white/5">
+                        <div class="text-xs font-black text-emerald-300">1. Challenge a Friend</div>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Pick a friend, an upcoming T20/ODI match, and 5v5 or 3v3 mode.</p>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950/70 border border-white/5">
+                        <div class="text-xs font-black text-amber-300">2. Draft Players Live</div>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Take turns picking real players before the match locks (5 mins before start).</p>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950/70 border border-white/5">
+                        <div class="text-xs font-black text-sky-300">3. Win CricGems</div>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Your squad scores from real match runs. Higher total wins 1 💎 per run!</p>
+                    </div>
+                </div>
             </section>
 
             <!-- Incoming Challenges -->
@@ -170,10 +186,18 @@
                                 <option value="">-- Choose an upcoming match --</option>
                                 @foreach($eligibleMatches as $em)
                                     <option value="{{ $em['match_id'] }}">
-                                        {{ $em['team_a'] }} vs {{ $em['team_b'] }} ({{ $em['format'] }}) — {{ $em['start_time_formatted'] ?? '' }}
+                                        {{ $em['team_a'] }} vs {{ $em['team_b'] }} ({{ $em['format'] }}) — {{ $em['ist_time_label'] ?? '' }}
                                     </option>
                                 @endforeach
                             </select>
+                            @if(empty($eligibleMatches))
+                                <p class="text-[11px] text-amber-300">
+                                    No upcoming matches found for "{{ $matchFilter === 'today' ? 'Today' : 'Top 10' }}".
+                                    @if($matchFilter === 'today')
+                                        Try switching to <button type="button" wire:click="setMatchFilter('top10')" class="underline font-bold">Top 10</button>.
+                                    @endif
+                                </p>
+                            @endif
                         </div>
 
                         <!-- Step 3: Squad Mode & Send -->
