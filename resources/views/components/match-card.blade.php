@@ -13,9 +13,11 @@
 
     $statusNote = (string) ($match['status_note'] ?? '');
     $resultText = (string) ($match['result'] ?? (str_contains(strtolower($statusNote), 'won') ? $statusNote : ''));
+    $normalizedResultText = strtolower(trim($resultText));
+    $hasFinishedResult = $normalizedResultText !== '' && !in_array($normalizedResultText, $liveStatusAliases, true);
     $stateStr = strtolower((string) ($match['state'] ?? ''));
 
-    $isFinished = !empty($resultText)
+    $isFinished = $hasFinishedResult
         || \App\Services\Cricket\CricketLiveApiService::isCompletedMatch($match)
         || in_array($stateStr, ['complete', 'finished', 'completed', 'abandoned'], true)
         || in_array($normalizedRawStatus, ['finished', 'complete', 'completed', 'abandoned'], true);

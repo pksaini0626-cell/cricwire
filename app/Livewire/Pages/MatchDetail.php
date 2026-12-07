@@ -22,7 +22,7 @@ class MatchDetail extends Component
     private const ALLOWED_TABS = ['commentary', 'scorecard', 'info', 'pointstable'];
 
     public string|int $matchId;
-    public string $tab = 'scorecard';
+    public string $tab = 'commentary';
     public ?string $seriesSlug = null;
     public ?string $matchSlug = null;
     public bool $isCompleted = false;
@@ -31,7 +31,7 @@ class MatchDetail extends Component
 
     public function mount(
         string|int|null $matchId = null,
-        ?string $tab = 'scorecard',
+        ?string $tab = 'commentary',
         ?string $seriesSlug = null,
         ?string $matchSlug = null
     ): void {
@@ -53,7 +53,7 @@ class MatchDetail extends Component
         if (!in_array($requestedTab, self::ALLOWED_TABS, true)) {
             $requestedTab = CricketUrlService::normalizeTab($tab);
             if (!in_array($requestedTab, self::ALLOWED_TABS, true)) {
-                $requestedTab = 'scorecard';
+                $requestedTab = 'commentary';
             }
         }
         $this->tab = $requestedTab;
@@ -74,7 +74,7 @@ class MatchDetail extends Component
     {
         $cleanTab = strtolower(trim($tab));
         if (!in_array($cleanTab, self::ALLOWED_TABS, true)) {
-            $cleanTab = 'scorecard';
+            $cleanTab = 'commentary';
         }
         $this->tab = $cleanTab;
 
@@ -104,7 +104,37 @@ class MatchDetail extends Component
                 'robots' => 'noindex, nofollow',
             ];
 
-            return view('livewire.pages.match-detail', [
+            $statusInfo = trim((string) ($match['event_status_info'] ?? $match['status_note'] ?? ''));
+        $rrrData = ($isLive && $isSecondInnings) ? MatchStateNormalizer::computeRequiredRunRate($match, $scorecardData) : null;
+
+        $inningsList = is_array($scorecardData['innings'] ?? null) ? $scorecardData['innings'] : [];
+        $lastInning = !empty($inningsList) ? end($inningsList) : [];
+        $battingTeamName = trim((string) ($lastInning['batting_team'] ?? ($isSecondInnings ? $teamBName : $teamAName)));
+
+        $isAwayBatting = $isSecondInnings;
+        if ($battingTeamName !== '') {
+            if (stripos($battingTeamName, $teamBName) !== false || ($teamBShort !== '' && strcasecmp($battingTeamName, $teamBShort) === 0)) {
+                $isAwayBatting = true;
+            } elseif (stripos($battingTeamName, $teamAName) !== false || ($teamAShort !== '' && strcasecmp($battingTeamName, $teamAShort) === 0)) {
+                $isAwayBatting = false;
+            }
+        }
+
+        $rawRR = trim((string) ($isAwayBatting ? ($match['away_rr'] ?? '') : ($match['home_rr'] ?? '')));
+        $currentRR = ($rawRR !== '' && $rawRR !== '0' && $rawRR !== '0.00' && (float) $rawRR > 0) ? $rawRR : null;
+        $currentRRLabel = ($isAwayBatting ? $teamBShort : $teamAShort) . ' RR';
+
+        $needText = '';
+        if ($isLive && $isSecondInnings) {
+            if ($statusInfo !== '' && stripos($statusInfo, 'need') !== false) {
+                $needText = $statusInfo;
+            } elseif ($rrrData !== null) {
+                $displayTeam = $battingTeamName !== '' ? $battingTeamName : $teamBName;
+                $needText = "{$displayTeam} need {$rrrData['runs_needed']} runs from {$rrrData['pending_overs']} overs.";
+            }
+        }
+
+        return view('livewire.pages.match-detail', [
                 'loadFailed' => true,
                 'match' => [],
                 'matchFacts' => [],
@@ -528,6 +558,36 @@ class MatchDetail extends Component
             $seoData['title'] = "{$teamAName} vs {$teamBName} Live Score & Scorecard | Cricwire";
         }
 
+        $statusInfo = trim((string) ($match['event_status_info'] ?? $match['status_note'] ?? ''));
+        $rrrData = ($isLive && $isSecondInnings) ? MatchStateNormalizer::computeRequiredRunRate($match, $scorecardData) : null;
+
+        $inningsList = is_array($scorecardData['innings'] ?? null) ? $scorecardData['innings'] : [];
+        $lastInning = !empty($inningsList) ? end($inningsList) : [];
+        $battingTeamName = trim((string) ($lastInning['batting_team'] ?? ($isSecondInnings ? $teamBName : $teamAName)));
+
+        $isAwayBatting = $isSecondInnings;
+        if ($battingTeamName !== '') {
+            if (stripos($battingTeamName, $teamBName) !== false || ($teamBShort !== '' && strcasecmp($battingTeamName, $teamBShort) === 0)) {
+                $isAwayBatting = true;
+            } elseif (stripos($battingTeamName, $teamAName) !== false || ($teamAShort !== '' && strcasecmp($battingTeamName, $teamAShort) === 0)) {
+                $isAwayBatting = false;
+            }
+        }
+
+        $rawRR = trim((string) ($isAwayBatting ? ($match['away_rr'] ?? '') : ($match['home_rr'] ?? '')));
+        $currentRR = ($rawRR !== '' && $rawRR !== '0' && $rawRR !== '0.00' && (float) $rawRR > 0) ? $rawRR : null;
+        $currentRRLabel = ($isAwayBatting ? $teamBShort : $teamAShort) . ' RR';
+
+        $needText = '';
+        if ($isLive && $isSecondInnings) {
+            if ($statusInfo !== '' && stripos($statusInfo, 'need') !== false) {
+                $needText = $statusInfo;
+            } elseif ($rrrData !== null) {
+                $displayTeam = $battingTeamName !== '' ? $battingTeamName : $teamBName;
+                $needText = "{$displayTeam} need {$rrrData['runs_needed']} runs from {$rrrData['pending_overs']} overs.";
+            }
+        }
+
         return view('livewire.pages.match-detail', [
             'loadFailed' => false,
             'match' => $match,
@@ -549,6 +609,11 @@ class MatchDetail extends Component
             'latestNews' => $latestNews,
             'isUpcoming' => $isUpcoming,
             'isSecondInnings' => $isSecondInnings,
+            'needText' => $needText,
+            'statusInfo' => $statusInfo,
+            'currentRR' => $currentRR,
+            'currentRRLabel' => $currentRRLabel,
+            'rrrData' => $rrrData,
             'runNeeded' => $runNeeded,
             'overPending' => $overPending,
             'predicted8' => $predicted8,

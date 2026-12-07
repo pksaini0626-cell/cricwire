@@ -1,0 +1,1311 @@
+{
+    "event_key": "27083",
+    "event_date_start": "2026-12-06",
+    "event_date_stop": "2026-12-06",
+    "event_time": "11:00",
+    "event_home_team": "Sharjah Warriorz",
+    "home_team_key": "1099",
+    "event_away_team": "MI Emirates",
+    "away_team_key": "757",
+    "event_service_home": "",
+    "event_service_away": "",
+    "event_home_final_result": "156/5",
+    "event_away_final_result": "",
+    "event_home_rr": "8.48",
+    "event_away_rr": null,
+    "event_status": "In Progress",
+    "event_status_info": "MI Emirates chose to field.",
+    "league_name": "International League T20",
+    "league_key": "8464",
+    "league_round": "",
+    "league_season": "2026-27",
+    "event_live": "1",
+    "event_type": "T20",
+    "event_toss": "MI Emirates, elected to bowl first",
+    "event_man_of_match": "",
+    "event_stadium": "Zayed Cricket Stadium, Abu Dhabi",
+    "event_home_team_logo": null,
+    "event_away_team_logo": null,
+    "scorecard": {
+        "Sharjah Warriorz 1 INN": [
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "TL Seifert",
+                "type": "Batsman",
+                "status": "c Muhammad Waseem b Zahoor Khan",
+                "R": "67",
+                "B": "49",
+                "Min": "0",
+                "4s": "6",
+                "6s": "2",
+                "O": null,
+                "M": null,
+                "W": null,
+                "SR": "136.73",
+                "ER": null
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "PI Walter",
+                "type": "Batsman",
+                "status": "c Jordan b Rashid Khan",
+                "R": "53",
+                "B": "37",
+                "Min": "0",
+                "4s": "5",
+                "6s": "2",
+                "O": null,
+                "M": null,
+                "W": null,
+                "SR": "143.24",
+                "ER": null
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "JM Vince",
+                "type": "Batsman",
+                "status": "c Perera b Jordan",
+                "R": "9",
+                "B": "8",
+                "Min": "0",
+                "4s": "1",
+                "6s": "0",
+                "O": null,
+                "M": null,
+                "W": null,
+                "SR": "112.50",
+                "ER": null
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "T Banton",
+                "type": "Batsman",
+                "status": "b Rashid Khan",
+                "R": "0",
+                "B": "1",
+                "Min": "0",
+                "4s": "0",
+                "6s": "0",
+                "O": null,
+                "M": null,
+                "W": null,
+                "SR": "0.00",
+                "ER": null
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "Sikandar Raza",
+                "type": "Batsman",
+                "status": "not out",
+                "R": "18",
+                "B": "11",
+                "Min": "0",
+                "4s": "1",
+                "6s": "1",
+                "O": null,
+                "M": null,
+                "W": null,
+                "SR": "163.63",
+                "ER": null
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "Mohammad Nabi",
+                "type": "Batsman",
+                "status": "c Pollard b Jordan",
+                "R": "2",
+                "B": "4",
+                "Min": "0",
+                "4s": "0",
+                "6s": "0",
+                "O": null,
+                "M": null,
+                "W": null,
+                "SR": "50.00",
+                "ER": null
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "LV van Beek",
+                "type": "Batsman",
+                "status": "not out",
+                "R": "2",
+                "B": "2",
+                "Min": "0",
+                "4s": "0",
+                "6s": "0",
+                "O": null,
+                "M": null,
+                "W": null,
+                "SR": "100.00",
+                "ER": null
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "AM Ghazanfar",
+                "type": "Bowler",
+                "status": "",
+                "R": "22",
+                "B": null,
+                "Min": null,
+                "4s": null,
+                "6s": null,
+                "O": "4.00",
+                "M": "0",
+                "W": "0",
+                "SR": null,
+                "ER": "5.50"
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "Tajinder Singh",
+                "type": "Bowler",
+                "status": "",
+                "R": "9",
+                "B": null,
+                "Min": null,
+                "4s": null,
+                "6s": null,
+                "O": "1.00",
+                "M": "0",
+                "W": "0",
+                "SR": null,
+                "ER": "9.00"
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "Fazalhaq Farooqi",
+                "type": "Bowler",
+                "status": "",
+                "R": "23",
+                "B": null,
+                "Min": null,
+                "4s": null,
+                "6s": null,
+                "O": "2.00",
+                "M": "0",
+                "W": "0",
+                "SR": null,
+                "ER": "11.50"
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "Rashid Khan",
+                "type": "Bowler",
+                "status": "",
+                "R": "35",
+                "B": null,
+                "Min": null,
+                "4s": null,
+                "6s": null,
+                "O": "4.00",
+                "M": "0",
+                "W": "2",
+                "SR": null,
+                "ER": "8.75"
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "Zahoor Khan",
+                "type": "Bowler",
+                "status": "",
+                "R": "29",
+                "B": null,
+                "Min": null,
+                "4s": null,
+                "6s": null,
+                "O": "3.00",
+                "M": "0",
+                "W": "1",
+                "SR": null,
+                "ER": "9.66"
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "Chris Jordan",
+                "type": "Bowler",
+                "status": "",
+                "R": "23",
+                "B": null,
+                "Min": null,
+                "4s": null,
+                "6s": null,
+                "O": "3.40",
+                "M": "0",
+                "W": "2",
+                "SR": null,
+                "ER": "6.27"
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "player": "Romario Shepherd",
+                "type": "Bowler",
+                "status": "",
+                "R": "13",
+                "B": null,
+                "Min": null,
+                "4s": null,
+                "6s": null,
+                "O": "1.00",
+                "M": "0",
+                "W": "0",
+                "SR": null,
+                "ER": "13.00"
+            }
+        ]
+    },
+    "comments": {
+        "Live": [
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "0.2",
+                "ended": "No",
+                "runs": "1",
+                "post": "Ghazanfar to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "0.1",
+                "ended": "No",
+                "runs": "0",
+                "post": "Ghazanfar to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "0.3",
+                "ended": "No",
+                "runs": "1",
+                "post": "Ghazanfar to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "0.5",
+                "ended": "No",
+                "runs": "0",
+                "post": "Ghazanfar to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "0.4",
+                "ended": "No",
+                "runs": "0",
+                "post": "Ghazanfar to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "0.6",
+                "ended": "Yes",
+                "runs": "1",
+                "post": "Ghazanfar to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "1.1",
+                "ended": "No",
+                "runs": "1",
+                "post": "Tajinder Singh to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "1.2",
+                "ended": "No",
+                "runs": "0",
+                "post": "Tajinder Singh to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "1.3",
+                "ended": "No",
+                "runs": "4",
+                "post": "Tajinder Singh to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "1.4",
+                "ended": "No",
+                "runs": "4",
+                "post": "Tajinder Singh to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "1.5",
+                "ended": "No",
+                "runs": "0",
+                "post": "Tajinder Singh to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "1.6",
+                "ended": "Yes",
+                "runs": "0",
+                "post": "Tajinder Singh to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "2.1",
+                "ended": "No",
+                "runs": "1",
+                "post": "Ghazanfar to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "2.3",
+                "ended": "No",
+                "runs": "4",
+                "post": "Ghazanfar to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "2.2",
+                "ended": "No",
+                "runs": "0",
+                "post": "Ghazanfar to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "2.4",
+                "ended": "No",
+                "runs": "2",
+                "post": "Ghazanfar to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "2.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Ghazanfar to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "2.6",
+                "ended": "Yes",
+                "runs": "1",
+                "post": "Ghazanfar to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "3.1",
+                "ended": "No",
+                "runs": "0",
+                "post": "Fazalhaq Farooqi to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "3.2",
+                "ended": "No",
+                "runs": "1",
+                "post": "Fazalhaq Farooqi to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "3.3",
+                "ended": "No",
+                "runs": "0",
+                "post": "Fazalhaq Farooqi to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "3.3",
+                "ended": "No",
+                "runs": "0",
+                "post": "Fazalhaq Farooqi to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "3.4",
+                "ended": "No",
+                "runs": "0",
+                "post": "Fazalhaq Farooqi to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "3.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Fazalhaq Farooqi to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "7",
+                "overs": "3.6",
+                "ended": "No",
+                "runs": "1",
+                "post": "Fazalhaq Farooqi to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "4.1",
+                "ended": "No",
+                "runs": "4",
+                "post": "Rashid Khan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "4.2",
+                "ended": "No",
+                "runs": "4",
+                "post": "Rashid Khan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "4.3",
+                "ended": "No",
+                "runs": "1",
+                "post": "Rashid Khan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "4.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Rashid Khan to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "4.4",
+                "ended": "No",
+                "runs": "4",
+                "post": "Rashid Khan to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "4.6",
+                "ended": "Yes",
+                "runs": "1",
+                "post": "Rashid Khan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "5.1",
+                "ended": "No",
+                "runs": "1",
+                "post": "Fazalhaq Farooqi to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "5.2",
+                "ended": "No",
+                "runs": "2",
+                "post": "Fazalhaq Farooqi to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "5.3",
+                "ended": "No",
+                "runs": "1",
+                "post": "Fazalhaq Farooqi to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "5.4",
+                "ended": "No",
+                "runs": "6",
+                "post": "Fazalhaq Farooqi to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "5.5",
+                "ended": "No",
+                "runs": "4",
+                "post": "Fazalhaq Farooqi to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "5.5",
+                "ended": "No",
+                "runs": "0",
+                "post": "Fazalhaq Farooqi to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "7",
+                "overs": "5.6",
+                "ended": "No",
+                "runs": "4",
+                "post": "Fazalhaq Farooqi to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "6.2",
+                "ended": "No",
+                "runs": "1",
+                "post": "Ghazanfar to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "6.1",
+                "ended": "No",
+                "runs": "0",
+                "post": "Ghazanfar to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "6.4",
+                "ended": "No",
+                "runs": "1",
+                "post": "Ghazanfar to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "6.3",
+                "ended": "No",
+                "runs": "0",
+                "post": "Ghazanfar to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "6.6",
+                "ended": "Yes",
+                "runs": "4",
+                "post": "Ghazanfar to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "6.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Ghazanfar to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "7.2",
+                "ended": "No",
+                "runs": "0",
+                "post": "Rashid Khan to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "7.1",
+                "ended": "No",
+                "runs": "0",
+                "post": "Rashid Khan to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "7.3",
+                "ended": "No",
+                "runs": "6",
+                "post": "Rashid Khan to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "7.4",
+                "ended": "No",
+                "runs": "1",
+                "post": "Rashid Khan to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "7.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Rashid Khan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "7.6",
+                "ended": "Yes",
+                "runs": "2",
+                "post": "Rashid Khan to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "8.1",
+                "ended": "No",
+                "runs": "1",
+                "post": "Ghazanfar to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "8.2",
+                "ended": "No",
+                "runs": "0",
+                "post": "Ghazanfar to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "8.3",
+                "ended": "No",
+                "runs": "0",
+                "post": "Ghazanfar to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "8.4",
+                "ended": "No",
+                "runs": "1",
+                "post": "Ghazanfar to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "8.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Ghazanfar to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "8.6",
+                "ended": "Yes",
+                "runs": "0",
+                "post": "Ghazanfar to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "9.2",
+                "ended": "No",
+                "runs": "1",
+                "post": "Zahoor to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "9.1",
+                "ended": "No",
+                "runs": "1",
+                "post": "Zahoor to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "9.3",
+                "ended": "No",
+                "runs": "6",
+                "post": "Zahoor to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "9.4",
+                "ended": "No",
+                "runs": "1",
+                "post": "Zahoor to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "9.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Zahoor to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "9.6",
+                "ended": "Yes",
+                "runs": "4",
+                "post": "Zahoor to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "10.1",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "10.2",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "10.3",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "10.4",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "10.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "10.6",
+                "ended": "Yes",
+                "runs": "2",
+                "post": "Jordan to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "11.2",
+                "ended": "No",
+                "runs": "0",
+                "post": "Shepherd to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "11.1",
+                "ended": "No",
+                "runs": "0",
+                "post": "Shepherd to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "11.2",
+                "ended": "No",
+                "runs": "2",
+                "post": "Shepherd to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "11.3",
+                "ended": "No",
+                "runs": "0",
+                "post": "Shepherd to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "11.4",
+                "ended": "No",
+                "runs": "4",
+                "post": "Shepherd to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "11.5",
+                "ended": "No",
+                "runs": "6",
+                "post": "Shepherd to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "7",
+                "overs": "11.6",
+                "ended": "No",
+                "runs": "0",
+                "post": "Shepherd to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "12.1",
+                "ended": "No",
+                "runs": "0",
+                "post": "Rashid Khan to Walter"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "12.2",
+                "ended": "No",
+                "runs": "0",
+                "post": "Rashid Khan to Banton"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "12.3",
+                "ended": "No",
+                "runs": "0",
+                "post": "Rashid Khan to Vince"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "12.4",
+                "ended": "No",
+                "runs": "4",
+                "post": "Rashid Khan to Vince"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "12.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Rashid Khan to Vince"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "12.6",
+                "ended": "Yes",
+                "runs": "1",
+                "post": "Rashid Khan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "13.1",
+                "ended": "No",
+                "runs": "1",
+                "post": "Zahoor to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "13.2",
+                "ended": "No",
+                "runs": "0",
+                "post": "Zahoor to Vince"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "13.3",
+                "ended": "No",
+                "runs": "1",
+                "post": "Zahoor to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "13.4",
+                "ended": "No",
+                "runs": "2",
+                "post": "Zahoor to Vince"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "13.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Zahoor to Vince"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "14.1",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "13.6",
+                "ended": "Yes",
+                "runs": "1",
+                "post": "Zahoor to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "14.2",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to Vince"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "14.3",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "14.4",
+                "ended": "No",
+                "runs": "0",
+                "post": "Jordan to Vince"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "14.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to Raza"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "14.6",
+                "ended": "Yes",
+                "runs": "0",
+                "post": "Jordan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "15.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Rashid Khan to Raza"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "15.4",
+                "ended": "No",
+                "runs": "0",
+                "post": "Rashid Khan to Raza"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "15.3",
+                "ended": "No",
+                "runs": "1",
+                "post": "Rashid Khan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "15.2",
+                "ended": "No",
+                "runs": "0",
+                "post": "Rashid Khan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "15.1",
+                "ended": "No",
+                "runs": "1",
+                "post": "Rashid Khan to Raza"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "15.6",
+                "ended": "Yes",
+                "runs": "1",
+                "post": "Rashid Khan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "16.1",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "16.2",
+                "ended": "No",
+                "runs": "0",
+                "post": "Jordan to Raza"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "16.3",
+                "ended": "No",
+                "runs": "2",
+                "post": "Jordan to Raza"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "16.4",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to Raza"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "16.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "16.6",
+                "ended": "Yes",
+                "runs": "4",
+                "post": "Jordan to Raza"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "17.1",
+                "ended": "No",
+                "runs": "0",
+                "post": "Zahoor to Seifert"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "17.2",
+                "ended": "No",
+                "runs": "1",
+                "post": "Zahoor to M Nabi"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "17.3",
+                "ended": "No",
+                "runs": "1",
+                "post": "Zahoor to Raza"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "17.4",
+                "ended": "No",
+                "runs": "0",
+                "post": "Zahoor to M Nabi"
+            },
+            {
+                "innings": "Live",
+                "balls": "5",
+                "overs": "17.5",
+                "ended": "No",
+                "runs": "1",
+                "post": "Zahoor to M Nabi"
+            },
+            {
+                "innings": "Live",
+                "balls": "6",
+                "overs": "17.6",
+                "ended": "Yes",
+                "runs": "6",
+                "post": "Zahoor to Raza"
+            },
+            {
+                "innings": "Live",
+                "balls": "1",
+                "overs": "18.1",
+                "ended": "No",
+                "runs": "0",
+                "post": "Jordan to M Nabi"
+            },
+            {
+                "innings": "Live",
+                "balls": "2",
+                "overs": "18.2",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to van Beek"
+            },
+            {
+                "innings": "Live",
+                "balls": "3",
+                "overs": "18.3",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to Raza"
+            },
+            {
+                "innings": "Live",
+                "balls": "4",
+                "overs": "18.4",
+                "ended": "No",
+                "runs": "1",
+                "post": "Jordan to van Beek"
+            }
+        ]
+    },
+    "wickets": {
+        "Sharjah Warriorz 1 INN": [
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "fall": "17.1 ov",
+                "balwer": "TL Seifert",
+                "batsman": " c Muhammad Waseem b Zahoor Khan 67 ",
+                "score": "144/4"
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "fall": "12.1 ov",
+                "balwer": "PI Walter",
+                "batsman": " c Jordan b Rashid Khan 53 ",
+                "score": "114/1"
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "fall": "14.4 ov",
+                "balwer": "JM Vince",
+                "batsman": " c Perera b Jordan 9 ",
+                "score": "130/3"
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "fall": "12.2 ov",
+                "balwer": "T Banton",
+                "batsman": " b Rashid Khan 0 ",
+                "score": "114/2"
+            },
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "fall": "18.1 ov",
+                "balwer": "Mohammad Nabi",
+                "batsman": " c Pollard b Jordan 2 ",
+                "score": "153/5"
+            }
+        ]
+    },
+    "extra": {
+        "Sharjah Warriorz 1 INN": [
+            {
+                "innings": "Sharjah Warriorz 1 INN",
+                "nr": "5.00",
+                "text": "(w 3, lb 2)",
+                "total_overs": "18.4",
+                "total": "156 ( 18.4 )",
+                "percent_over": null
+            }
+        ]
+    },
+    "lineups": {
+        "home_team": {
+            "starting_lineups": [
+                {
+                    "player": "TL Seifert"
+                },
+                {
+                    "player": "PI Walter"
+                },
+                {
+                    "player": "JM Vince"
+                },
+                {
+                    "player": "T Banton"
+                },
+                {
+                    "player": "Sikandar Raza"
+                },
+                {
+                    "player": "Mohammad Nabi"
+                },
+                {
+                    "player": "Luqman Faisal"
+                },
+                {
+                    "player": "Farhan Khan"
+                },
+                {
+                    "player": "LV van Beek"
+                },
+                {
+                    "player": "AU Rashid"
+                },
+                {
+                    "player": "Waqar Salamkheil"
+                }
+            ]
+        },
+        "away_team": {
+            "starting_lineups": [
+                {
+                    "player": "Muhammad Waseem"
+                },
+                {
+                    "player": "N Pooran"
+                },
+                {
+                    "player": "Tajinder Singh"
+                },
+                {
+                    "player": "SE Rutherford"
+                },
+                {
+                    "player": "KA Pollard"
+                },
+                {
+                    "player": "R Shepherd"
+                },
+                {
+                    "player": "Rashid Khan"
+                },
+                {
+                    "player": "CJ Jordan"
+                },
+                {
+                    "player": "Fazalhaq Farooqi"
+                },
+                {
+                    "player": "Zahoor Khan"
+                },
+                {
+                    "player": "AM Ghazanfar"
+                },
+                {
+                    "player": "MDKJ Perera"
+                }
+            ]
+        }
+    }
+}

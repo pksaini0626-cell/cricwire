@@ -67,7 +67,7 @@ class CompletedMatchController extends Controller
         }
 
         if (config('services.cricketapi.provider') === 'api-cricket.com') {
-            $event = app(ApiCricketService::class)->getSingleEvent($matchKey);
+            $event = app(ApiCricketService::class)->getMatchDetail($matchKey);
             if (!empty($event)) {
                 $event['commentary_available'] = false;
                 $event['commentary'] = [];
