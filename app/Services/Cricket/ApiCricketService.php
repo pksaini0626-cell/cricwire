@@ -27,41 +27,103 @@ class ApiCricketService
     }
 
     /**
-     * Get all live matches in 1 API call (cached 8s in Redis).
-     * Also caches each normalized match individually in cricket:redis:match:{event_key} (TTL 30s).
+     * Single bulk source of truth: fetches all events for the active date window in ONE API call.
+     * Cached in Redis for 300s under cricket:v2:bulk:events:{dateStart}:{dateStop}.
+     */
+    private function getBulkEvents(bool $forceRefresh = false, ?string $dateStart = null, ?string $dateStop = null): array
+    {
+        $dateStart = $dateStart ?: now('Asia/Kolkata')->subDay()->format('Y-m-d');
+        $dateStop = $dateStop ?: now('Asia/Kolkata')->addDays(7)->format('Y-m-d');
+        $bulkKey = "cricket:v2:bulk:events:{$dateStart}:{$dateStop}";
+
+        if (!$forceRefresh) {
+            $cached = $this->redisGetJson($bulkKey);
+            if ($cached !== null && isset($cached['matches']) && is_array($cached['matches'])) {
+                return $cached;
+            }
+        }
+
+        $bulk = ['fetched_at' => 0, 'matches' => [], 'all' => []];
+
+        try {
+            $lock = Cache::lock('lock:apicricket:bulk', 8);
+            $lock->block(5, function () use ($forceRefresh, $dateStart, $dateStop, $bulkKey, &$bulk) {
+                $recheck = $this->redisGetJson($bulkKey);
+                if (!$forceRefresh && $recheck !== null && isset($recheck['matches']) && is_array($recheck['matches'])) {
+                    $bulk = $recheck;
+                    return;
+                }
+                if ($forceRefresh && $recheck !== null && (time() - (int) ($recheck['fetched_at'] ?? 0)) <= 2) {
+                    $bulk = $recheck;
+                    return;
+                }
+
+                $response = $this->request('get_events', [
+                    'date_start' => $dateStart,
+                    'date_stop' => $dateStop,
+                ]);
+
+                if ($response === null) {
+                    $bulk = $recheck ?? $bulk;
+                    return;
+                }
+
+                $rawList = is_array($response['result'] ?? null) ? $response['result'] : [];
+                $matches = [];
+                $all = [];
+
+                foreach ($rawList as $raw) {
+                    if (!is_array($raw) || empty($raw['event_key'])) {
+                        continue;
+                    }
+                    if (strcasecmp(trim((string) ($raw['event_status'] ?? '')), 'Not covered Live') === 0) {
+                        continue;
+                    }
+                    $item = $this->normalizeEvent($raw, 'full');
+                    $id = (string) $item['match_id'];
+                    $matches[$id] = $item;
+                    $all[] = $item;
+                }
+
+                $bulk = [
+                    'fetched_at' => time(),
+                    'matches' => $matches,
+                    'all' => $all,
+                ];
+
+                $this->redisSetJson($bulkKey, $bulk, 300);
+            });
+        } catch (\Throwable $e) {
+            Log::warning('ApiCricketService::getBulkEvents lock/fetch failed: ' . $e->getMessage());
+            $stale = $this->redisGetJson($bulkKey);
+            if ($stale !== null && isset($stale['matches'])) {
+                return $stale;
+            }
+        }
+
+        return $bulk;
+    }
+
+    /**
+     * Get all live matches derived from the single bulk get_events call.
+     * Respects 4s freshness via bulk lock; caches derived live slice in cricket:v2:live_matches (TTL 4s).
      */
     public function getLiveScores(bool $forceRefresh = false): array
     {
         $cacheKey = 'cricket:v2:live_matches';
 
-        if (!$forceRefresh) {
-            $cached = $this->redisGetJson($cacheKey);
-            if ($cached !== null) {
-                return $cached;
-            }
+        $bulk = $this->getBulkEvents(false);
+        $age = time() - (int) ($bulk['fetched_at'] ?? 0);
+
+        if ($forceRefresh || $age > 4) {
+            $bulk = $this->getBulkEvents(true);
         }
 
-        $response = $this->request('get_livescore');
-        if ($response === null) {
-            return $this->redisGetJson($cacheKey) ?? [];
-        }
-
-        $rawList = is_array($response['result'] ?? null) ? $response['result'] : [];
         $normalized = [];
-
-        foreach ($rawList as $raw) {
-            if (!is_array($raw) || empty($raw['event_key'])) {
-                continue;
-            }
-            $item = $this->normalizeEvent($raw, 'light');
-
-            // Store individually for 0-extra-call match detail reads
-            $this->redisSetJson('cricket:v2:match:' . $item['match_id'], $item, 30);
-
+        foreach (($bulk['all'] ?? []) as $item) {
             if (!MatchStateNormalizer::isLiveStatus($item['match_status'] ?? '')) {
                 continue;
             }
-
             $normalized[] = $item;
         }
 
@@ -71,34 +133,37 @@ class ApiCricketService
     }
 
     /**
-     * Get events for a date range (cached 300s in Redis) and partition into live, upcoming, and recent.
+     * Get events for a date range (from bulk cache, TTL 300s) and partition into live, upcoming, and recent.
      * Respects Admin ManagedMatch (is_covered) and SkippedSeries filters.
      */
     public function getEvents(string $dateStart, string $dateStop, ?string $eventKey = null): array
     {
-        $cacheKey = $eventKey
-            ? "cricket:v2:events:single:{$eventKey}"
-            : "cricket:v2:events:{$dateStart}:{$dateStop}";
+        $bulk = $this->getBulkEvents(false, $dateStart, $dateStop);
 
-        $cached = $this->redisGetJson($cacheKey);
-        if ($cached !== null) {
-            return $cached;
-        }
-
-        $params = [
-            'date_start' => $dateStart,
-            'date_stop' => $dateStop,
-        ];
         if ($eventKey !== null) {
-            $params['event_key'] = $eventKey;
+            $keyStr = (string) $eventKey;
+            $item = $bulk['matches'][$keyStr] ?? null;
+            if ($item === null) {
+                $bulk = $this->getBulkEvents(true, $dateStart, $dateStop);
+                $item = $bulk['matches'][$keyStr] ?? null;
+            }
+
+            if ($item === null) {
+                return ['live' => [], 'upcoming' => [], 'recent' => [], 'all' => []];
+            }
+
+            $live = MatchStateNormalizer::isLiveStatus($item['match_status'] ?? '') ? [$item] : [];
+            $recent = ($item['match_status'] ?? '') === 'Finished' ? [$item] : [];
+            $upcoming = (empty($live) && empty($recent)) ? [$item] : [];
+
+            return [
+                'live' => $live,
+                'upcoming' => $upcoming,
+                'recent' => $recent,
+                'all' => [$item],
+            ];
         }
 
-        $response = $this->request('get_events', $params);
-        if ($response === null) {
-            return ['live' => [], 'upcoming' => [], 'recent' => [], 'all' => []];
-        }
-
-        $rawList = is_array($response['result'] ?? null) ? $response['result'] : [];
         $uncoveredIds = $this->getUncoveredMatchIds();
         $skippedLookup = $this->getSkippedSeriesLookup();
 
@@ -107,42 +172,32 @@ class ApiCricketService
         $recent = [];
         $all = [];
 
-        foreach ($rawList as $raw) {
-            if (!is_array($raw) || empty($raw['event_key'])) {
+        foreach (($bulk['all'] ?? []) as $item) {
+            $matchId = (string) ($item['match_id'] ?? '');
+            if ($matchId === '' || isset($uncoveredIds[$matchId])) {
                 continue;
             }
-
-            $item = $this->normalizeEvent($raw, 'light');
-            $matchId = $item['match_id'];
-
-            if (isset($uncoveredIds[$matchId])) {
-                continue;
-            }
-            if ($this->isSeriesSkipped($item['series_name'], $skippedLookup)) {
+            if ($this->isSeriesSkipped((string) ($item['series_name'] ?? ''), $skippedLookup)) {
                 continue;
             }
 
             $all[] = $item;
 
-            if (MatchStateNormalizer::isLiveStatus($item['match_status'])) {
+            if (MatchStateNormalizer::isLiveStatus($item['match_status'] ?? '')) {
                 $live[] = $item;
-            } elseif ($item['match_status'] === 'Finished') {
+            } elseif (($item['match_status'] ?? '') === 'Finished') {
                 $recent[] = $item;
             } else {
                 $upcoming[] = $item;
             }
         }
 
-        $partitioned = [
+        return [
             'live' => $live,
             'upcoming' => $upcoming,
             'recent' => $recent,
             'all' => $all,
         ];
-
-        $this->redisSetJson($cacheKey, $partitioned, 300);
-
-        return $partitioned;
     }
 
     /**
@@ -170,53 +225,43 @@ class ApiCricketService
                     ? $archived->match_data
                     : $archived->match_json;
                 if (is_array($stored) && !empty($stored)) {
-                    return $stored;
+                    return $this->hydrateCachedOdds($stored, $keyStr);
                 }
             }
         } catch (\Throwable $e) {
             Log::warning("ApiCricketService::getMatchDetail DB lookup failed for {$keyStr}: " . $e->getMessage());
         }
 
-        // Step C: On-Demand Fallback with atomic lock
-        $normalized = [];
-        try {
-            $lock = Cache::lock("lock:apicricket:event:{$keyStr}", 8);
-            $lock->block(5, function () use ($keyStr, $matchCacheKey, &$normalized) {
-                $recheck = $this->redisGetJson($matchCacheKey);
-                if ($recheck !== null && !empty($recheck['match_id']) && ($recheck['mode'] ?? '') === 'full') {
-                    $normalized = $recheck;
-                    return;
-                }
+        // Step C: Bulk Cache Lookup (with 1 forced bulk refresh if missing)
+        $bulk = $this->getBulkEvents(false);
+        $normalized = $bulk['matches'][$keyStr] ?? [];
 
-                $response = $this->request('get_events', ['event_key' => $keyStr]);
-                $rawList = is_array($response['result'] ?? null) ? $response['result'] : [];
-                if (!empty($rawList) && is_array($rawList[0] ?? null)) {
-                    $normalized = $this->normalizeEvent($rawList[0], 'full');
-                    $status = $normalized['match_status'] ?? '';
-                    $ttl = MatchStateNormalizer::isLiveStatus($status) ? 15 : ($status === 'Finished' ? 3600 : 300);
-                    $this->redisSetJson($matchCacheKey, $normalized, $ttl);
+        if (empty($normalized)) {
+            $bulk = $this->getBulkEvents(true);
+            $normalized = $bulk['matches'][$keyStr] ?? [];
+        }
 
-                    if ($status === 'Finished') {
-                        try {
-                            FinishedMatch::updateOrCreate(
-                                ['match_id' => $keyStr],
-                                [
-                                    'series_name' => $normalized['series_name'] ?? '',
-                                    'team_a' => $normalized['team_a'] ?? '',
-                                    'team_b' => $normalized['team_b'] ?? '',
-                                    'result' => $normalized['match_result'] ?? '',
-                                    'match_data' => $normalized,
-                                ]
-                            );
-                        } catch (\Throwable $e) {
-                            // Ignore archive write error
-                        }
-                    }
+        if (!empty($normalized)) {
+            $status = $normalized['match_status'] ?? '';
+            $ttl = MatchStateNormalizer::isLiveStatus($status) ? 15 : ($status === 'Finished' ? 3600 : 300);
+            $this->redisSetJson($matchCacheKey, $normalized, $ttl);
+
+            if ($status === 'Finished') {
+                try {
+                    FinishedMatch::updateOrCreate(
+                        ['match_id' => $keyStr],
+                        [
+                            'series_name' => $normalized['series_name'] ?? '',
+                            'team_a' => $normalized['team_a'] ?? '',
+                            'team_b' => $normalized['team_b'] ?? '',
+                            'result' => $normalized['match_result'] ?? '',
+                            'match_data' => $normalized,
+                        ]
+                    );
+                } catch (\Throwable $e) {
+                    // Ignore archive write error
                 }
-            });
-        } catch (\Throwable $e) {
-            // Fallback without lock if cache lock unavailable
-            $normalized = $this->getSingleEvent($keyStr);
+            }
         }
 
         return !empty($normalized) ? $this->hydrateCachedOdds($normalized, $keyStr) : [];
@@ -248,39 +293,21 @@ class ApiCricketService
     }
 
     /**
-     * Get a single event: checks cricket:redis:match:{eventKey} first,
-     * otherwise calls method=get_events&event_key={eventKey} once.
-     */
-    public function getSingleEvent(string|int $eventKey): array
-    {
-        $keyStr = (string) $eventKey;
-        $matchCacheKey = "cricket:redis:match:{$keyStr}";
-
-        $cached = $this->redisGetJson($matchCacheKey);
-        if ($cached !== null && !empty($cached['match_id'])) {
-            return $cached;
-        }
-
-        $response = $this->request('get_events', ['event_key' => $keyStr]);
-        $rawList = is_array($response['result'] ?? null) ? $response['result'] : [];
-
-        if (empty($rawList) || !is_array($rawList[0] ?? null)) {
-            return [];
-        }
-
-        $normalized = $this->normalizeEvent($rawList[0]);
-        $ttl = $normalized['match_status'] === 'Live' ? 30 : 300;
-        $this->redisSetJson($matchCacheKey, $normalized, $ttl);
-
-        return $normalized;
-    }
-
-    /**
      * Get sanitized real-time win probability (%) for a live match.
-     * Cached in Redis for 20 seconds under cricket:redis:win_prob:{eventKey}.
+     * Cached in Redis for 10 seconds under cricket:redis:win_prob:{eventKey}.
      */
     public function getWinProbability(string|int $eventKey): array
     {
+        if (!\App\Helpers\SystemSetting::isMarketRatesEnabled()) {
+            return ['available' => false];
+        }
+
+        $todayKey = 'apicricket:calls:' . now('Asia/Kolkata')->format('Y-m-d');
+        $dailyCalls = (int) (Redis::get($todayKey) ?? 0);
+        if ($dailyCalls >= 7600) {
+            return ['available' => false];
+        }
+
         $keyStr = (string) $eventKey;
         $cacheKey = "cricket:redis:win_prob:{$keyStr}";
 
@@ -289,49 +316,67 @@ class ApiCricketService
             return $cached;
         }
 
-        $response = $this->request('get_odds', ['event_key' => $keyStr]);
-        $result = $response['result'] ?? null;
-
-        if (!is_array($result) || empty($result[$keyStr]) || !is_array($result[$keyStr])) {
-            $unavailable = ['available' => false];
-            $this->redisSetJson($cacheKey, $unavailable, 20);
-            return $unavailable;
+        $lock = \Illuminate\Support\Facades\Cache::lock("lock:win_prob:{$keyStr}", 5);
+        if (!$lock->get()) {
+            $retryCached = $this->redisGetJson($cacheKey);
+            return (is_array($retryCached) && array_key_exists('available', $retryCached))
+                ? $retryCached
+                : ['available' => false];
         }
 
-        $payload = $this->calculateWinProbabilityFromOdds($result[$keyStr]);
-        $now = time();
-        $istTime = \Carbon\Carbon::createFromTimestamp($now, 'Asia/Kolkata')->format('H:i:s') . ' IST';
+        try {
+            $cached = $this->redisGetJson($cacheKey);
+            if (is_array($cached) && array_key_exists('available', $cached)) {
+                return $cached;
+            }
 
-        // Extract raw home/away prices for logging & unchanged-odds detection
-        $market = $result[$keyStr]['Home/Away'] ?? ($result[$keyStr]['3Way Result'] ?? []);
-        $rawHome = is_array($market['Home'] ?? null) ? reset($market['Home']) : null;
-        $rawAway = is_array($market['Away'] ?? null) ? reset($market['Away']) : null;
+            $response = $this->request('get_odds', ['event_key' => $keyStr]);
+            $result = $response['result'] ?? null;
 
-        // Track how long provider odds have remained identical
-        $trackKey = "cricket:redis:win_prob_track:{$keyStr}";
-        $prevTrack = $this->redisGetJson($trackKey);
-        $sig = "{$rawHome}|{$rawAway}|" . ($payload['home_pct'] ?? '') . '|' . ($payload['away_pct'] ?? '');
-        $unchangedSince = (is_array($prevTrack) && ($prevTrack['sig'] ?? '') === $sig)
-            ? (int) ($prevTrack['since'] ?? $now)
-            : $now;
-        $this->redisSetJson($trackKey, ['sig' => $sig, 'since' => $unchangedSince], 900);
+            if (!is_array($result) || empty($result[$keyStr]) || !is_array($result[$keyStr])) {
+                $unavailable = ['available' => false];
+                $this->redisSetJson($cacheKey, $unavailable, 15);
+                return $unavailable;
+            }
 
-        $payload['fetched_at'] = $now;
-        $payload['fetched_at_ist'] = $istTime;
-        $payload['stale_provider'] = ($now - $unchangedSince) > 300;
+            $payload = $this->calculateWinProbabilityFromOdds($result[$keyStr]);
+            $now = time();
+            $istTime = \Carbon\Carbon::createFromTimestamp($now, 'Asia/Kolkata')->format('H:i:s') . ' IST';
 
-        \Illuminate\Support\Facades\Log::info('apicricket.get_odds', [
-            'match_id' => $keyStr,
-            'fetched_at' => $istTime,
-            'raw_home_price' => $rawHome,
-            'raw_away_price' => $rawAway,
-            'calculated_home_pct' => $payload['home_pct'] ?? null,
-            'calculated_away_pct' => $payload['away_pct'] ?? null,
-        ]);
+            // Extract raw home/away prices for logging & unchanged-odds detection
+            $market = $result[$keyStr]['Home/Away'] ?? ($result[$keyStr]['3Way Result'] ?? []);
+            $rawHome = is_array($market['Home'] ?? null) ? reset($market['Home']) : null;
+            $rawAway = is_array($market['Away'] ?? null) ? reset($market['Away']) : null;
 
-        $this->redisSetJson($cacheKey, $payload, 20);
+            // Track how long provider odds have remained identical
+            $trackKey = "cricket:redis:win_prob_track:{$keyStr}";
+            $prevTrack = $this->redisGetJson($trackKey);
+            $sig = "{$rawHome}|{$rawAway}|" . ($payload['home_pct'] ?? '') . '|' . ($payload['away_pct'] ?? '');
+            $unchangedSince = (is_array($prevTrack) && ($prevTrack['sig'] ?? '') === $sig)
+                ? (int) ($prevTrack['since'] ?? $now)
+                : $now;
+            $this->redisSetJson($trackKey, ['sig' => $sig, 'since' => $unchangedSince], 900);
 
-        return $payload;
+            $payload['updated_at'] = now('Asia/Kolkata')->format('h:i:s A');
+            $payload['fetched_at'] = $now;
+            $payload['fetched_at_ist'] = $istTime;
+            $payload['stale_provider'] = ($now - $unchangedSince) > 300;
+
+            \Illuminate\Support\Facades\Log::info('apicricket.get_odds', [
+                'match_id' => $keyStr,
+                'fetched_at' => $istTime,
+                'raw_home_price' => $rawHome,
+                'raw_away_price' => $rawAway,
+                'calculated_home_pct' => $payload['home_pct'] ?? null,
+                'calculated_away_pct' => $payload['away_pct'] ?? null,
+            ]);
+
+            $this->redisSetJson($cacheKey, $payload, 10);
+
+            return $payload;
+        } finally {
+            $lock->release();
+        }
     }
 
     /**
@@ -351,21 +396,47 @@ class ApiCricketService
             return ['available' => false];
         }
 
-        $avgPrice = static function (array $map): ?float {
-            $valid = [];
-            foreach ($map as $price) {
-                if (is_numeric($price) && (float) $price > 1.0) {
-                    $valid[] = (float) $price;
-                }
-            }
-            if (empty($valid)) {
-                return null;
-            }
-            return array_sum($valid) / count($valid);
-        };
+        $homeMap = is_array($market['Home'] ?? null) ? $market['Home'] : [];
+        $awayMap = is_array($market['Away'] ?? null) ? $market['Away'] : [];
+        $drawMap = is_array($market['Draw'] ?? null) ? $market['Draw'] : [];
 
-        $homeAvg = $avgPrice(is_array($market['Home'] ?? null) ? $market['Home'] : []);
-        $awayAvg = $avgPrice(is_array($market['Away'] ?? null) ? $market['Away'] : []);
+        $preferredBookies = ['bet365', '1xbet', 'Unibet', 'Betway', 'Pinnacle', 'Marathonbet'];
+        $homeAvg = null;
+        $awayAvg = null;
+        $drawAvg = null;
+
+        foreach ($preferredBookies as $bookie) {
+            $h = isset($homeMap[$bookie]) && is_numeric($homeMap[$bookie]) ? (float) $homeMap[$bookie] : null;
+            $a = isset($awayMap[$bookie]) && is_numeric($awayMap[$bookie]) ? (float) $awayMap[$bookie] : null;
+            $d = isset($drawMap[$bookie]) && is_numeric($drawMap[$bookie]) ? (float) $drawMap[$bookie] : null;
+            if ($h !== null && $h > 1.0 && $a !== null && $a > 1.0 && (!$isThreeWay || ($d !== null && $d > 1.0))) {
+                $homeAvg = $h;
+                $awayAvg = $a;
+                $drawAvg = $d;
+                break;
+            }
+        }
+
+        if ($homeAvg === null || $awayAvg === null) {
+            $avgPrice = static function (array $map): ?float {
+                $valid = [];
+                foreach ($map as $price) {
+                    if (is_numeric($price) && (float) $price > 1.0) {
+                        $valid[] = (float) $price;
+                    }
+                }
+                if (empty($valid)) {
+                    return null;
+                }
+                return array_sum($valid) / count($valid);
+            };
+
+            $homeAvg = $avgPrice($homeMap);
+            $awayAvg = $avgPrice($awayMap);
+            if ($isThreeWay) {
+                $drawAvg = $avgPrice($drawMap);
+            }
+        }
 
         if ($homeAvg === null || $awayAvg === null) {
             return ['available' => false];
@@ -375,7 +446,6 @@ class ApiCricketService
         $rawAway = 1.0 / $awayAvg;
 
         if ($isThreeWay) {
-            $drawAvg = $avgPrice(is_array($market['Draw'] ?? null) ? $market['Draw'] : []);
             if ($drawAvg === null) {
                 return ['available' => false];
             }
@@ -485,11 +555,23 @@ class ApiCricketService
         $favSide = $homeDecimal <= $awayDecimal ? 'Home' : 'Away';
         $favOdds = min($homeDecimal, $awayDecimal);
 
+        $homeOddsList = array_column($bookmakers, 'home');
+        $awayOddsList = array_column($bookmakers, 'away');
+        $avgHome = !empty($homeOddsList) ? array_sum($homeOddsList) / count($homeOddsList) : $homeDecimal;
+        $avgAway = !empty($awayOddsList) ? array_sum($awayOddsList) / count($awayOddsList) : $awayDecimal;
+
         $minRate = null;
         $maxRate = null;
-        if ($favOdds > 1.0 && $favOdds < 2.0) {
-            $minRate = (int) round(($favOdds - 1.0) * 100);
-            $maxRate = $minRate + 2;
+        if ($avgHome > 0 && $avgAway > 0) {
+            $rawHome = 1 / $avgHome;
+            $rawAway = 1 / $avgAway;
+            $trueFavProb = max($rawHome, $rawAway) / ($rawHome + $rawAway);
+            $fairExchangeOdds = $trueFavProb > 0 ? (1 / $trueFavProb) : min($avgHome, $avgAway);
+
+            if ($fairExchangeOdds > 1.0 && $fairExchangeOdds < 2.0) {
+                $minRate = (int) round(($fairExchangeOdds - 1) * 100);
+                $maxRate = $minRate + 2;
+            }
         }
 
         $parsed = [
@@ -611,32 +693,44 @@ class ApiCricketService
             'match_id' => $matchId,
             'series_name' => $seriesName,
             'series_id' => $seriesId,
+            'league_season' => trim((string) ($raw['league_season'] ?? '')),
+            'league_round' => trim((string) ($raw['league_round'] ?? '')),
             'match_desc' => $matchDesc,
             'format' => $format,
             'match_date' => $matchDate,
             'match_time' => $matchTime,
             'start_time_ist' => $startTimeIst,
             'team_a' => $teamA,
+            'home_team_key' => (string) ($raw['home_team_key'] ?? ''),
             'team_a_short' => $this->makeShortCode($teamA),
             'team_a_img' => (string) ($raw['event_home_team_logo'] ?? ''),
             'team_b' => $teamB,
+            'away_team_key' => (string) ($raw['away_team_key'] ?? ''),
             'team_b_short' => $this->makeShortCode($teamB),
             'team_b_img' => (string) ($raw['event_away_team_logo'] ?? ''),
+            'event_service_home' => (string) ($raw['event_service_home'] ?? ''),
+            'event_service_away' => (string) ($raw['event_service_away'] ?? ''),
             'score_a' => $scoreA,
             'score_a_innings' => $scoreAInnings,
             'score_b' => $scoreB,
             'score_b_innings' => $scoreBInnings,
             'home_rr' => (string) ($raw['event_home_rr'] ?? ''),
             'away_rr' => (string) ($raw['event_away_rr'] ?? ''),
+            'event_home_rr' => (string) ($raw['event_home_rr'] ?? ''),
+            'event_away_rr' => (string) ($raw['event_away_rr'] ?? ''),
             'match_status' => $matchStatus,
             'is_live' => $isLive,
             'result' => $matchResult,
             'status_note' => $statusNote,
+            'event_status_info' => $statusNote,
             'toss' => trim((string) ($raw['event_toss'] ?? '')),
             'venue' => trim((string) ($raw['event_stadium'] ?? '')) ?: 'Not provided',
             'man_of_match' => trim((string) ($raw['event_man_of_match'] ?? '')),
+            'event_man_of_match' => trim((string) ($raw['event_man_of_match'] ?? '')),
             'event_status' => $eventStatus,
             'event_live' => (string) ($raw['event_live'] ?? '0'),
+            'extra' => $extraRaw,
+            'current_innings_no' => count($scorecardRaw),
         ];
 
         if ($mode === 'light') {
@@ -644,13 +738,30 @@ class ApiCricketService
         }
 
         $normalizedScorecard = $this->normalizeScorecard($scorecardRaw, $extraRaw, $wicketsRaw);
-        [$batters, $bowler] = $this->extractActiveCrease($scorecardRaw, $commentsRaw);
-        $commentary = $this->normalizeCommentary($commentsRaw);
+        $scorecardInnings = array_values($normalizedScorecard);
+        $commentary = $this->normalizeCommentary($commentsRaw, $wicketsRaw);
+        [$batters, $bowler] = $this->extractActiveCrease($scorecardRaw, $commentary);
         $recentBalls = array_slice($commentary, 0, 24);
         $playingXi = $this->normalizeLineups($lineupsRaw);
 
+        $target = null;
+        $currentRuns = null;
+        $currentOvers = '';
+        if (!empty($scorecardInnings)) {
+            $lastInnings = end($scorecardInnings);
+            $currentRuns = $lastInnings['runs'] ?? null;
+            $currentOvers = (string) ($lastInnings['overs'] ?? '');
+            if (count($scorecardInnings) >= 2 && isset($scorecardInnings[0]['runs'])) {
+                $target = (int) $scorecardInnings[0]['runs'] + 1;
+            }
+        }
+
         return array_merge($base, [
             'scorecard' => $normalizedScorecard,
+            'scorecard_innings' => $scorecardInnings,
+            'target' => $target,
+            'current_runs' => $currentRuns,
+            'current_overs' => $currentOvers,
             'batters' => $batters,
             'bowler' => $bowler,
             'commentary' => $commentary,
@@ -774,16 +885,24 @@ class ApiCricketService
 
     private function deriveScoreFromExtra(string $teamName, array $extraRaw): string
     {
-        $teamLower = strtolower($teamName);
+        $teamLower = strtolower(trim($teamName));
+        if ($teamLower === '') {
+            return '';
+        }
         $matchedTotals = [];
 
         foreach ($extraRaw as $inningsTitle => $rows) {
-            if (!str_contains(strtolower((string) $inningsTitle), $teamLower)) {
+            $strippedTitle = strtolower(trim((string) preg_replace('/\s+\d+\s*INN$/i', '', (string) $inningsTitle)));
+            if ($strippedTitle === '' || ($strippedTitle !== $teamLower && !str_contains($strippedTitle, $teamLower) && !str_contains($teamLower, $strippedTitle))) {
                 continue;
             }
             $firstRow = is_array($rows[0] ?? null) ? $rows[0] : (is_array($rows) ? $rows : []);
             $total = trim((string) ($firstRow['total'] ?? ''));
+            $totalOvers = trim((string) ($firstRow['total_overs'] ?? ''));
             if ($total !== '') {
+                if (!str_contains($total, '(') && $totalOvers !== '' && (float) $totalOvers > 0) {
+                    $total .= " ({$totalOvers})";
+                }
                 $matchedTotals[] = $total;
             }
         }
@@ -794,11 +913,13 @@ class ApiCricketService
     private function normalizeScorecard(array $scorecardRaw, array $extraRaw, array $wicketsRaw): array
     {
         $inningsList = [];
+        $inningsNo = 0;
 
         foreach ($scorecardRaw as $inningsTitle => $rows) {
             if (!is_array($rows)) {
                 continue;
             }
+            $inningsNo++;
 
             $batsmen = [];
             $bowlers = [];
@@ -851,6 +972,9 @@ class ApiCricketService
                     }
                     $wicketsList[] = [
                         'fall' => trim((string) ($w['fall'] ?? '')),
+                        'over' => trim((string) ($w['over'] ?? $w['overs'] ?? '')),
+                        'overs' => trim((string) ($w['overs'] ?? $w['over'] ?? '')),
+                        'balwer' => trim((string) ($w['balwer'] ?? '')),
                         'player' => trim((string) ($w['balwer'] ?? '')),
                         'dismissal' => trim((string) ($w['batsman'] ?? '')),
                         'score' => trim((string) ($w['score'] ?? '')),
@@ -858,15 +982,38 @@ class ApiCricketService
                 }
             }
 
+            $totalStr = $extraRow['total'] ?? '';
+            $totalOversStr = $extraRow['total_overs'] ?? '';
+            $runs = 0;
+            $wickets = 0;
+            if ($totalStr !== '' && preg_match('/^(\d+)(?:\/(\d+))?/', $totalStr, $tm)) {
+                $runs = (int) $tm[1];
+                $wickets = isset($tm[2]) ? (int) $tm[2] : 0;
+            }
+            $scoreWithOvers = $totalStr;
+            if ($scoreWithOvers !== '' && !str_contains($scoreWithOvers, '(') && $totalOversStr !== '' && (float) $totalOversStr > 0) {
+                $scoreWithOvers .= " ({$totalOversStr})";
+            }
+
             $inningsList[$inningsTitle] = [
                 'innings' => $inningsTitle,
+                'innings_no' => $inningsNo,
                 'innings_title' => $inningsTitle,
+                'batting_team' => trim((string) preg_replace('/\s+\d+\s*INN$/i', '', (string) $inningsTitle)),
+                'runs' => $runs,
+                'wickets' => $wickets,
+                'score' => $scoreWithOvers,
+                'score_str' => $scoreWithOvers,
+                'batting' => $batsmen,
                 'batsmen' => $batsmen,
                 'batters' => $batsmen,
                 'bowlers' => $bowlers,
                 'extra' => $extraRow,
                 'extras' => $extraRow,
-                'wickets' => $wicketsList,
+                'extras_text' => $extraRow['text'] ?? '',
+                'total_overs' => $totalOversStr,
+                'total_score' => $scoreWithOvers,
+                'overs' => $totalOversStr,
                 'fall_of_wickets' => $wicketsList,
             ];
         }
@@ -936,7 +1083,17 @@ class ApiCricketService
             }
 
             if ($matchedRow === null) {
-                $matchedRow = end($bowlerRows);
+                $highestOvers = -1.0;
+                foreach ($bowlerRows as $bRow) {
+                    $ov = (float) ($bRow['O'] ?? 0);
+                    if ($ov > $highestOvers) {
+                        $highestOvers = $ov;
+                        $matchedRow = $bRow;
+                    }
+                }
+                if ($matchedRow === null) {
+                    $matchedRow = end($bowlerRows);
+                }
             }
 
             $activeBowler = [
@@ -952,31 +1109,58 @@ class ApiCricketService
         return [$batters, $activeBowler];
     }
 
-    private function normalizeCommentary(array $commentsRaw): array
+    private function normalizeCommentary(array $commentsRaw, array $wicketsRaw = []): array
     {
-        $list = [];
+        [$wicketMap, $latestWicketMap] = $this->buildWicketMap($wicketsRaw);
+        $inningsMap = [];
+        $nextInningsNo = 1;
+        $grouped = [];
+
         foreach ($commentsRaw as $key => $value) {
             if (!is_array($value)) {
                 continue;
             }
-            // If keyed by innings (e.g. 'Live', 'Team 1 INN'), flatten it
-            $items = isset($value['overs']) || isset($value['post']) ? [$value] : $value;
-            $inningsLabel = is_string($key) ? $key : '';
+            // If keyed by innings (e.g. 'Live', 'Team 1 INN'), flatten it; otherwise list of balls
+            $items = (isset($value['overs']) || isset($value['post'])) ? [$value] : $value;
+            $keyLabel = is_string($key) ? trim($key) : '';
 
             foreach ($items as $c) {
                 if (!is_array($c)) {
                     continue;
                 }
+                $label = $keyLabel !== '' ? $keyLabel : trim((string) ($c['innings'] ?? ''));
+                if ($label === '') {
+                    $label = '1';
+                }
+
+                if (!isset($inningsMap[$label])) {
+                    $inningsMap[$label] = $nextInningsNo++;
+                }
+                $inningsNo = $inningsMap[$label];
+
                 $post = html_entity_decode(strip_tags((string) ($c['post'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
                 $runs = trim((string) ($c['runs'] ?? '0'));
-                $isWicket = $this->isWicketEvent($runs, $post);
+                $over = trim((string) ($c['overs'] ?? ''));
+                $commentInnings = trim((string) ($c['innings'] ?? ''));
+                $wicket = $wicketMap["{$label}|{$over}"]
+                    ?? ($commentInnings !== '' ? ($wicketMap["{$commentInnings}|{$over}"] ?? null) : null)
+                    ?? (strcasecmp($label, 'Live') === 0 ? ($latestWicketMap[$over] ?? null) : null);
+                $isWicket = ($wicket !== null);
+                if ($isWicket && ($runs === '' || $runs === '0')) {
+                    $runs = 'W';
+                }
+                $ballVal = (string) ($c['ball'] ?? $c['balls'] ?? '');
 
-                $list[] = [
-                    'innings' => (string) ($c['innings'] ?? $inningsLabel),
-                    'overs' => (string) ($c['overs'] ?? ''),
-                    'balls' => (string) ($c['balls'] ?? ''),
+                $grouped[$inningsNo][] = [
+                    'innings' => (string) $inningsNo,
+                    'innings_no' => $inningsNo,
+                    'innings_label' => $label,
+                    'overs' => $over,
+                    'ball' => $ballVal,
+                    'balls' => (string) ($c['balls'] ?? $ballVal),
                     'runs' => $runs,
                     'is_wicket' => $isWicket,
+                    'wicket_info' => $wicket,
                     'is_four' => $runs === '4',
                     'is_six' => $runs === '6',
                     'post' => trim($post),
@@ -984,21 +1168,93 @@ class ApiCricketService
             }
         }
 
-        usort($list, fn ($a, $b) => (float) ($b['overs'] ?? 0) <=> (float) ($a['overs'] ?? 0));
+        if (empty($grouped)) {
+            return [];
+        }
+
+        // Sort innings newest-first (e.g. 2 before 1), and within each innings sort overs DESC (newest-first)
+        krsort($grouped, SORT_NUMERIC);
+        $list = [];
+        foreach ($grouped as $balls) {
+            usort($balls, fn ($a, $b) => (float) ($b['overs'] ?? 0) <=> (float) ($a['overs'] ?? 0));
+            foreach ($balls as $b) {
+                $list[] = $b;
+            }
+        }
 
         return $list;
     }
 
     /**
-     * Strict wicket classification: never use loose str_contains('w') or lowercase 'out'.
+     * Build a deterministic wicket lookup map keyed by "{innings}|{over}" from raw API wickets,
+     * plus a fallback over-only map for the latest/active innings (used when commentary key is "Live").
+     *
+     * @return array{0: array<string, array{batter_name: string, dismissal: string, score: string, fall: string, wicket_no: int}>, 1: array<string, array{batter_name: string, dismissal: string, score: string, fall: string, wicket_no: int}>}
      */
-    private function isWicketEvent(string $runs, string $post): bool
+    private function buildWicketMap(array $wicketsRaw): array
     {
-        if (strtoupper($runs) === 'W') {
-            return true;
+        $map = [];
+        $latestMap = [];
+
+        foreach ($wicketsRaw as $inningsName => $entries) {
+            if (!is_array($entries)) {
+                continue;
+            }
+            $inningsKey = trim((string) $inningsName);
+            $currentInningsMap = [];
+            $index = 1;
+
+            foreach ($entries as $w) {
+                if (!is_array($w)) {
+                    continue;
+                }
+                $fallRaw = trim((string) ($w['fall'] ?? ''));
+                $overKey = trim(str_ireplace('ov', '', $fallRaw));
+                if ($overKey === '') {
+                    $index++;
+                    continue;
+                }
+
+                // Upstream API key swap: 'balwer' holds dismissed batter name, 'batsman' holds dismissal text
+                $dismissedBatter = trim((string) ($w['balwer'] ?? ''));
+                $dismissalText = trim((string) ($w['batsman'] ?? ''));
+                $teamScoreAtFall = trim((string) ($w['score'] ?? ''));
+
+                $wicketNo = $index;
+                if ($teamScoreAtFall !== '' && str_contains($teamScoreAtFall, '/')) {
+                    $parts = explode('/', $teamScoreAtFall);
+                    $parsedNo = (int) ($parts[1] ?? 0);
+                    if ($parsedNo > 0) {
+                        $wicketNo = $parsedNo;
+                    }
+                }
+
+                $info = [
+                    'batter_name' => $dismissedBatter,
+                    'dismissal' => $dismissalText,
+                    'score' => $teamScoreAtFall,
+                    'fall' => $fallRaw,
+                    'wicket_no' => $wicketNo,
+                ];
+
+                if ($inningsKey !== '') {
+                    $map["{$inningsKey}|{$overKey}"] = $info;
+                }
+                $entryInnings = trim((string) ($w['innings'] ?? ''));
+                if ($entryInnings !== '' && $entryInnings !== $inningsKey) {
+                    $map["{$entryInnings}|{$overKey}"] = $info;
+                }
+                $currentInningsMap[$overKey] = $info;
+
+                $index++;
+            }
+
+            if (!empty($currentInningsMap)) {
+                $latestMap = $currentInningsMap;
+            }
         }
 
-        return (bool) preg_match('/\b(b\s|c\s|lbw|run out|st\s|hit wicket)\b/i', $post);
+        return [$map, $latestMap];
     }
 
     private function normalizeLineups(array $lineupsRaw): array
@@ -1059,11 +1315,17 @@ class ApiCricketService
     public function invalidateCache(?string $matchId = null): void
     {
         try {
+            $dateStart = now('Asia/Kolkata')->subDay()->format('Y-m-d');
+            $dateStop = now('Asia/Kolkata')->addDays(7)->format('Y-m-d');
+            Redis::del("cricket:v2:bulk:events:{$dateStart}:{$dateStop}");
             Redis::del('cricket:v2:live_matches');
+            Redis::del('cricket:v2:odds:bulk');
             Redis::del('cricket:v2:skipped_series');
             if ($matchId !== null && $matchId !== '') {
                 Redis::del("cricket:v2:match:{$matchId}");
+                Redis::del("cricket:redis:match:{$matchId}");
                 Redis::del("cricket:v2:odds:{$matchId}");
+                Redis::del("cricket:v2:win_prob:{$matchId}");
                 Redis::del("cricket:v2:events:single:{$matchId}");
             }
         } catch (\Throwable $e) {
@@ -1094,6 +1356,11 @@ class ApiCricketService
         $skippedLookup = $this->getSkippedSeriesLookup();
 
         return array_values(array_filter($matches, function (array $match) use ($uncoveredIds, $skippedLookup) {
+            $rawStatus = trim((string) ($match['event_status'] ?? $match['status_note'] ?? ''));
+            if (strcasecmp($rawStatus, 'Not covered Live') === 0) {
+                return false;
+            }
+
             $matchId = (string) ($match['match_id'] ?? '');
             if ($matchId !== '' && isset($uncoveredIds[$matchId])) {
                 return false;
@@ -1193,7 +1460,7 @@ class ApiCricketService
                     $seriesGroups[$slug]['series_id'] = $seriesId;
                 }
                 $status = $match['match_status'] ?? 'Upcoming';
-                if ($status === 'Live') {
+                if (MatchStateNormalizer::isLiveStatus($status)) {
                     $seriesGroups[$slug]['live']++;
                 } elseif ($status === 'Finished') {
                     $seriesGroups[$slug]['recent']++;

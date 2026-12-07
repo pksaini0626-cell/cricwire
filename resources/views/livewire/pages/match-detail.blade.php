@@ -26,6 +26,9 @@
 
     $matchDesc = trim((string) ($match['match_desc'] ?? $match['matchs'] ?? $match['format'] ?? ''));
     $statusNote = trim((string) ($match['event_status_info'] ?? $match['result'] ?? $match['need_run_ball'] ?? $match['status'] ?? ''));
+    $eventStatusInfo = trim((string) ($match['event_status_info'] ?? ''));
+    $homeRr = trim((string) ($match['event_home_rr'] ?? $match['home_rr'] ?? ''));
+    $awayRr = trim((string) ($match['event_away_rr'] ?? $match['away_rr'] ?? ''));
     $tossText = trim((string) ($tossState['toss_text'] ?? $match['toss'] ?? ''));
     $venueText = trim((string) ($matchFacts['venue'] ?? $match['venue'] ?? ''));
     if (strtolower($venueText) === 'venue info') {
@@ -37,7 +40,7 @@
         : trim((string) ($match['umpire'] ?? $matchFacts['umpires'] ?? ''));
     $refereeText = trim((string) ($match['referee'] ?? $matchFacts['referee'] ?? ''));
     $scheduledText = trim((string) ($match['start_time_ist'] ?? $match['match_date'] ?? $match['date_wise'] ?? ''));
-    $momText = trim((string) ($match['event_man_of_match'] ?? $match['man_of_the_match'] ?? $match['mom'] ?? $matchFacts['man_of_the_match'] ?? $matchFacts['mom'] ?? ''));
+    $momText = trim((string) ($match['event_man_of_match'] ?? $match['man_of_match'] ?? $match['man_of_the_match'] ?? $match['mom'] ?? $matchFacts['man_of_the_match'] ?? $matchFacts['mom'] ?? ''));
     $resultText = trim((string) ($match['event_status_info'] ?? $match['result'] ?? ($isFinished ? ($match['status'] ?? '') : '')));
 
     $lastUpper = strtoupper($lastBallLabel);
@@ -153,6 +156,9 @@
                     <div class="{{ $centerBallClass }}">
                         {{ $lastBallLabel }}
                     </div>
+                    @if($eventStatusInfo !== '')
+                        <div class="mt-1 text-xs font-medium text-amber-300/90 px-2">{{ $eventStatusInfo }}</div>
+                    @endif
                 @endif
             </div>
 
@@ -167,11 +173,18 @@
                     @endif
                     <span class="text-amber-400 font-medium">{{ $teamAShort }}</span>
                     <span>{{ $scoreA !== '' ? $scoreA : ($isUpcoming ? 'Yet to bat' : '-') }}</span>
+                    @if($homeRr !== '')
+                        <span class="text-[11px] text-slate-400">RR {{ $homeRr }}</span>
+                    @endif
                 </div>
                 @if($scoreB !== '')
                     <div class="flex items-center gap-2 font-mono text-slate-100 truncate text-right">
+                        @if($awayRr !== '')
+                            <span class="text-[11px] text-slate-400">RR {{ $awayRr }}</span>
+                        @endif
                         <span class="text-cyan-400 font-medium">{{ $teamBShort }}</span>
-                        <span>{{ $scoreB }}</span>
+                        <span>{{ $scoreB !== '' ? $scoreB : ($isUpcoming ? 'Yet to bat' : '-') }}</span>
+                        <!-- <span>{{ $scoreB }}</span> -->
                         @if($awayLogo !== '')
                             <img src="{{ $awayLogo }}" alt="{{ $awayTeamName }}" width="24" height="24" class="w-6 h-6 rounded-full object-cover bg-slate-800 shrink-0" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                             <span style="display:none" class="w-6 h-6 rounded-full bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 text-[10px] font-bold items-center justify-center shrink-0">{{ $awayInitials }}</span>
@@ -181,6 +194,28 @@
                     </div>
                 @endif
             </div>
+            @if($isLive && ($needText !== '' || $currentRR !== null || $rrrData !== null))
+                <div class="mt-2 pt-2 border-t border-[#253248] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    @if($isSecondInnings && $needText !== '')
+                        <span class="text-amber-300 font-medium">{{ $needText }}</span>
+                    @elseif(!$isSecondInnings && $currentRR !== null)
+                        <span class="text-slate-300 font-mono">CRR {{ $currentRR }}</span>
+                    @else
+                        <span></span>
+                    @endif
+                    <div class="flex items-center gap-2 font-mono text-slate-300">
+                        @if($currentRR !== null && $isSecondInnings)
+                            <span>RR {{ $currentRR }}</span>
+                        @endif
+                        @if($isSecondInnings && $rrrData !== null && ($rrrData['rrr'] ?? '') !== '')
+                            @if($currentRR !== null)
+                                <span class="text-slate-500">&bull;</span>
+                            @endif
+                            <span class="text-cyan-300">RRR {{ $rrrData['rrr'] }}</span>
+                        @endif
+                    </div>
+                </div>
+            @endif
         </section>
 
         @if($isFinished && $momText !== '')
@@ -235,9 +270,8 @@
                         }
                     }"
                     @mousedown="onMouseDown($event)"
-                    @mousemove="onMouseMove($event)"
-                    @mouseup="onMouseUp()"
-                    @mouseleave="onMouseUp()"
+                    @mousemove.window="onMouseMove($event)"
+                    @mouseup.window="onMouseUp()"
                     @touchstart.passive="onTouchStart($event)"
                     @touchmove.passive="onTouchMove($event)"
                     @touchend="onTouchEnd()"
@@ -263,7 +297,7 @@
                                 $color = is_array($item) ? strtolower((string) ($item['color'] ?? '')) : '';
                                 $upper = strtoupper($label);
                                 $ballClass = match (true) {
-                                    $type === 'wicket' || $color === 'red' || (str_starts_with($upper, 'W') && !str_starts_with($upper, 'WD')) => 'bg-rose-600 text-white',
+                                    $type === 'wicket' || $color === 'red' || $upper === 'W' => 'bg-red-600 text-white font-black border border-red-400 shadow-sm shadow-red-600/40',
                                     $type === 'wide' || $type === 'noball' || $color === 'orange' || str_starts_with($upper, 'WD') || str_starts_with($upper, 'NB') => 'bg-orange-600 text-white',
                                     $type === 'legbye' || $type === 'bye' || $color === 'light_grey' || str_starts_with($upper, '=') => 'bg-white text-slate-900 border border-slate-300',
                                     $type === 'four' || $color === 'blue' || $upper === '4' => 'bg-blue-600 text-white',
@@ -322,7 +356,7 @@
 
                 <div class="flex items-center justify-between text-[11px] text-slate-400 pt-1">
                     <span x-show="winProb.fetched_at_ist">
-                        Odds updated: <span class="font-mono text-slate-300" x-text="winProb.fetched_at_ist"></span>
+                        Updated: <span class="font-mono text-slate-300" x-text="winProb.fetched_at_ist || winProb.updated_at"></span>
                         <span x-show="winProb.fetched_at" x-text="' - ' + Math.max(0, Math.floor(Date.now() / 1000) - winProb.fetched_at) + 's ago'"></span>
                     </span>
                     <span x-show="winProb.stale_provider === true" class="text-slate-500">
@@ -439,21 +473,36 @@
         <!-- 7. NAV TABS: Commentary | Scorecard | Info | Points Table -->
         <nav class="grid grid-cols-4 gap-1.5 bg-[#0D1422] p-1 rounded-xl border border-[#253248]">
             @foreach(['commentary' => 'Commentary', 'scorecard' => 'Scorecard', 'info' => 'Info', 'pointstable' => 'Points Table'] as $tKey => $tLabel)
-                <button
-                    type="button"
-                    wire:click="setTab('{{ $tKey }}')"
-                    :class="$wire.tab === '{{ $tKey }}' ? 'bg-amber-500 text-slate-950 font-medium' : 'text-slate-300 hover:text-white'"
-                    class="py-2 px-1.5 rounded-lg text-[11px] sm:text-xs transition text-center truncate"
-                >
-                    {{ $tLabel }}
-                </button>
+                @php
+                    $tabUrl = (!empty($seriesSlug) && !empty($matchSlug))
+                        ? route('match.detail', ['seriesSlug' => $seriesSlug, 'tab' => $tKey, 'matchSlug' => $matchSlug])
+                        : null;
+                @endphp
+                @if($tabUrl)
+                    <a
+                        href="{{ $tabUrl }}"
+                        wire:click.prevent="setTab('{{ $tKey }}')"
+                        class="block py-2 px-1.5 rounded-lg text-[11px] sm:text-xs transition text-center truncate cursor-pointer {{ $tab === $tKey ? 'bg-amber-500 text-slate-950 font-medium' : 'text-slate-300 hover:text-white' }}"
+                    >
+                        {{ $tLabel }}
+                    </a>
+                @else
+                    <button
+                        type="button"
+                        wire:click="setTab('{{ $tKey }}')"
+                        class="py-2 px-1.5 rounded-lg text-[11px] sm:text-xs transition text-center truncate cursor-pointer {{ $tab === $tKey ? 'bg-amber-500 text-slate-950 font-medium' : 'text-slate-300 hover:text-white' }}"
+                    >
+                        {{ $tLabel }}
+                    </button>
+                @endif
             @endforeach
         </nav>
 
         <!-- TAB CONTENT -->
         <section class="rounded-2xl bg-[#111B2B] border border-[#253248] p-3.5 sm:p-4 text-xs">
             <!-- Commentary Tab -->
-            <div x-show="$wire.tab === 'commentary'" x-cloak class="space-y-2">
+            @if($tab === 'commentary')
+            <div class="space-y-2">
                 @if($isFinished && empty($commentaryData))
                     <p class="text-slate-400">Commentary is archived for completed matches.</p>
                 @elseif(empty($commentaryData))
@@ -464,18 +513,44 @@
                             @php
                                 if (!is_array($comm)) continue;
                                 $cOver = $comm['over'] ?? $comm['overs'] ?? $comm['ball'] ?? '';
-                                $cText = trim((string) ($comm['commentary'] ?? $comm['comm'] ?? $comm['text'] ?? $comm['post'] ?? ''));
+                                $cText = trim(strip_tags((string) ($comm['commentary'] ?? $comm['comm'] ?? $comm['text'] ?? $comm['post'] ?? '')));
                                 $cRun = trim((string) ($comm['runs'] ?? $comm['run'] ?? $comm['event'] ?? ''));
-                                if ($cText === '' && $cOver === '') continue;
+                                $isWicket = !empty($comm['is_wicket']);
+                                $wicketInfo = is_array($comm['wicket_info'] ?? null) ? $comm['wicket_info'] : null;
+                                if ($cText === '' && $cOver === '' && !$isWicket) continue;
                             @endphp
-                            <div class="flex items-start gap-2 bg-slate-950/60 border border-slate-800/70 rounded-xl p-2.5">
+                            <div class="flex items-start gap-2.5 {{ $isWicket ? 'bg-red-950/30 border-red-500/40' : 'bg-slate-950/60 border-slate-800/70' }} border rounded-xl p-2.5">
                                 @if($cOver !== '')
-                                    <span class="px-2 py-0.5 rounded bg-slate-800 text-amber-400 font-mono text-[11px] shrink-0">{{ $cOver }}</span>
+                                    <span class="px-2 py-0.5 rounded bg-slate-800 text-amber-400 font-mono text-[11px] shrink-0 mt-0.5">{{ $cOver }}</span>
                                 @endif
-                                @if($cRun !== '')
+                                @if($isWicket)
+                                    <span class="w-7 h-7 rounded-full bg-red-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-sm">W</span>
+                                @elseif($cRun !== '')
                                     <span class="px-1.5 py-0.5 rounded bg-slate-800 text-white font-mono text-[11px] shrink-0">{{ $cRun }}</span>
                                 @endif
-                                <p class="text-slate-300 leading-relaxed">{{ $cText }}</p>
+                                <div class="flex-1 min-w-0 space-y-1.5">
+                                    @if($isWicket && $wicketInfo)
+                                        <div class="rounded-lg bg-gradient-to-r from-red-950/90 to-rose-950/70 border border-red-500/40 px-3 py-2 space-y-1">
+                                            <div class="flex flex-wrap items-center gap-2 text-xs">
+                                                @if(!empty($wicketInfo['batter_name']))
+                                                    <span class="font-bold text-white">{{ $wicketInfo['batter_name'] }}</span>
+                                                @endif
+                                                @if(!empty($wicketInfo['score']))
+                                                    <span class="px-1.5 py-0.5 rounded bg-red-900/80 border border-red-500/40 text-red-100 font-mono text-[11px] font-semibold">{{ $wicketInfo['score'] }}</span>
+                                                @endif
+                                                @if(!empty($wicketInfo['wicket_no']))
+                                                    <span class="px-1.5 py-0.5 rounded bg-red-600/30 text-red-200 text-[10px] font-bold uppercase tracking-wider">Wkt #{{ $wicketInfo['wicket_no'] }}</span>
+                                                @endif
+                                            </div>
+                                            @if(!empty($wicketInfo['dismissal']))
+                                                <div class="text-xs font-bold text-amber-200">{{ $wicketInfo['dismissal'] }}</div>
+                                            @endif
+                                        </div>
+                                    @endif
+                                    @if($cText !== '')
+                                        <p class="text-slate-300 leading-relaxed">{{ $cText }}</p>
+                                    @endif
+                                </div>
                             </div>
                         @endforeach
                     </div>
@@ -494,7 +569,8 @@
             </div>
 
             <!-- Scorecard Tab -->
-            <div x-show="$wire.tab === 'scorecard'" x-cloak class="space-y-4">
+            @elseif($tab === 'scorecard')
+            <div class="space-y-4">
                 @php
                     $inningsSource = isset($scorecardData['innings']) && is_array($scorecardData['innings'])
                         ? $scorecardData['innings']
@@ -583,6 +659,13 @@
                             </div>
                         @endif
 
+                        @if(!empty($inning['extras_text']))
+                            <div class="flex items-center justify-between px-3 py-2 bg-slate-900/60 border-t border-slate-800/80 text-xs">
+                                <span class="font-semibold text-slate-400">Extras</span>
+                                <span class="font-mono font-semibold text-slate-200">{{ $inning['extras_text'] }}</span>
+                            </div>
+                        @endif
+
                         @if(!empty($inBowlers) && is_array($inBowlers))
                             <div class="overflow-x-auto -mx-1 px-1 pt-2 border-t border-slate-800/70">
                                 <table class="w-full text-left text-xs">
@@ -625,7 +708,8 @@
             </div>
 
             <!-- Info Tab (Full table with '-' fallback, Man of the Match if finished, Match Result at the end) -->
-            <div x-show="$wire.tab === 'info'" x-cloak>
+            @elseif($tab === 'info')
+            <div>
                 <dl class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <div class="bg-slate-950/60 rounded-xl p-3 border border-slate-800/70">
                         <dt class="text-[11px] text-slate-500">Match</dt>
@@ -673,7 +757,8 @@
             </div>
 
             <!-- Points Table Tab -->
-            <div x-show="$wire.tab === 'pointstable'" x-cloak>
+            @elseif($tab === 'pointstable')
+            <div>
                 @if(empty($pointsTable))
                     <p class="text-slate-400">Points table is not available for this match.</p>
                 @else
@@ -707,6 +792,29 @@
                     </div>
                 @endif
             </div>
+            @if($isLive && ($needText !== '' || $currentRR !== null || $rrrData !== null))
+                <div class="mt-2 pt-2 border-t border-[#253248] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    @if($isSecondInnings && $needText !== '')
+                        <span class="text-amber-300 font-medium">{{ $needText }}</span>
+                    @elseif(!$isSecondInnings && $currentRR !== null)
+                        <span class="text-slate-300 font-mono">CRR {{ $currentRR }}</span>
+                    @else
+                        <span></span>
+                    @endif
+                    <div class="flex items-center gap-2 font-mono text-slate-300">
+                        @if($currentRR !== null && $isSecondInnings)
+                            <span>RR {{ $currentRR }}</span>
+                        @endif
+                        @if($isSecondInnings && $rrrData !== null && ($rrrData['rrr'] ?? '') !== '')
+                            @if($currentRR !== null)
+                                <span class="text-slate-500">&bull;</span>
+                            @endif
+                            <span class="text-cyan-300">RRR {{ $rrrData['rrr'] }}</span>
+                        @endif
+                    </div>
+                </div>
+            @endif
+            @endif
         </section>
             </div>
 

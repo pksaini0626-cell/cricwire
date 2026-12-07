@@ -556,16 +556,9 @@ class MatchStateNormalizer
         $post = trim((string) ($comment['post'] ?? $comment['text'] ?? $comment['commentary'] ?? $comment['comm'] ?? $comment['description'] ?? $comment['title'] ?? ''));
         $postLower = strtolower($post);
 
-        // 1. Wicket (strictly word boundary \bOUT\b)
-        if (preg_match('/\bOUT\b/i', $post)) {
-            $runsValue = 0;
-            if (preg_match('/run\s+out\s*\((\d+)\)/i', $postLower, $m)) {
-                $runsValue = (int) $m[1];
-            } elseif (preg_match('/(\d+)\s*runs?\b/i', $postLower, $m)) {
-                $runsValue = (int) $m[1];
-            } elseif ($runsRaw !== '' && is_numeric($runsRaw)) {
-                $runsValue = (int) $runsRaw;
-            }
+        // 1. Wicket (deterministic from API wickets map)
+        if (!empty($comment['is_wicket'])) {
+            $runsValue = ($runsRaw !== '' && is_numeric($runsRaw)) ? (int) $runsRaw : 0;
 
             return [
                 'display' => $runsValue > 0 ? "W+{$runsValue}" : 'W',
@@ -1357,6 +1350,115 @@ class MatchStateNormalizer
             'last_wicket' => $lastWicketText,
             'toss' => $tossClean,
             'projected' => $projectedScore,
+        ];
+    }
+
+    /**
+     * Convert an overs string (e.g. "28.5") to total balls bowled.
+     */
+    public static function oversToBalls(string $ov): int
+    {
+        $ov = trim($ov);
+        if ($ov === '') {
+            return 0;
+        }
+        if (str_contains($ov, '.')) {
+            [$o, $b] = explode('.', $ov, 2);
+
+            return ((int) $o * 6) + min(5, max(0, (int) $b));
+        }
+
+        return (int) $ov * 6;
+    }
+
+    /**
+     * Compute Required Run Rate (RRR) and Need details for 2nd innings live limited-overs matches.
+     *
+     * @return array{runs_needed:int,pending_balls:int,pending_overs:string,rrr:string,target:int,current_runs:int}|null
+     */
+    public static function computeRequiredRunRate(array $match, array $scorecardData = []): ?array
+    {
+        $format = strtoupper(trim((string) ($match['format'] ?? '')));
+        $totalOvers = match (true) {
+            str_contains($format, 'T10') => 10,
+            str_contains($format, 'T20') || str_contains($format, 'IPL') || str_contains($format, 'IT20') => 20,
+            str_contains($format, 'ODI') || str_contains($format, 'LIST A') => 50,
+            default => null,
+        };
+
+        if ($totalOvers === null) {
+            return null;
+        }
+
+        $homeScoreRaw = (string) ($match['score_a'] ?? $match['home_final_result'] ?? '');
+        if (!preg_match('/^\s*(\d+)/', $homeScoreRaw, $hm)) {
+            return null;
+        }
+        $homeRuns = (int) $hm[1];
+        $target = $homeRuns + 1;
+
+        $inningsList = is_array($scorecardData['innings'] ?? null) ? $scorecardData['innings'] : [];
+        $lastInning = !empty($inningsList) ? end($inningsList) : [];
+
+        $currentRuns = null;
+        if (isset($lastInning['runs']) && is_numeric($lastInning['runs'])) {
+            $currentRuns = (int) $lastInning['runs'];
+        } else {
+            $awayScoreRaw = (string) ($match['score_b'] ?? $match['away_final_result'] ?? '');
+            if (preg_match('/^\s*(\d+)/', $awayScoreRaw, $am)) {
+                $currentRuns = (int) $am[1];
+            }
+        }
+
+        if ($currentRuns === null) {
+            return null;
+        }
+
+        $runsNeeded = $target - $currentRuns;
+        if ($runsNeeded <= 0) {
+            return null;
+        }
+
+        $curOvers = (string) ($lastInning['overs'] ?? $match['overs_b'] ?? $match['current_overs'] ?? '');
+        $ballsBowled = self::oversToBalls($curOvers);
+        $totalBalls = $totalOvers * 6;
+        $pendingBalls = $totalBalls - $ballsBowled;
+
+        if ($pendingBalls <= 0) {
+            return [
+                'runs_needed' => $runsNeeded,
+                'pending_balls' => 0,
+                'pending_overs' => '0.0',
+                'rrr' => '-',
+                'target' => $target,
+                'current_runs' => $currentRuns,
+            ];
+        }
+
+        $pendingOvers = floor($pendingBalls / 6) . '.' . ($pendingBalls % 6);
+        $rrrVal = $runsNeeded / ($pendingBalls / 6.0);
+        $rrrFormatted = number_format($rrrVal, 2, '.', '');
+
+        $displayRunsNeeded = $runsNeeded;
+        $displayPendingOvers = $pendingOvers;
+
+        $statusInfo = (string) ($match['event_status_info'] ?? $match['status_note'] ?? '');
+        if ($statusInfo !== '' && preg_match('/need\s+(\d+)\s+runs?\s+from\s+([\d.]+)\s+overs?/i', $statusInfo, $sm)) {
+            $parsedRuns = (int) $sm[1];
+            $parsedOvers = $sm[2];
+            if (abs($parsedRuns - $runsNeeded) <= 1) {
+                $displayRunsNeeded = $parsedRuns;
+                $displayPendingOvers = $parsedOvers;
+            }
+        }
+
+        return [
+            'runs_needed' => $displayRunsNeeded,
+            'pending_balls' => $pendingBalls,
+            'pending_overs' => $displayPendingOvers,
+            'rrr' => $rrrFormatted,
+            'target' => $target,
+            'current_runs' => $currentRuns,
         ];
     }
 }
