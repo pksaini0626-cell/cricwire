@@ -20,24 +20,165 @@ class LiveEngineConfig
     }
 
     /**
-     * Polling intervals format-wise (in seconds)
+     * Single global live poll interval in seconds (default 10s).
      */
-    public static function pollIntervalT20(): int
+    public static function singleLiveIntervalSeconds(): int
     {
-        $val = (int) self::get('poll_interval_t20', 10);
-        return max(3, min(120, $val));
+        $val = self::get('single_live_poll_interval', null);
+        if ($val === null) {
+            $legacy = self::get('poll_interval_t20', null);
+            $val = $legacy !== null ? (int) $legacy : 10;
+        }
+        return max(3, min(300, (int) $val));
     }
 
-    public static function pollIntervalOdi(): int
+    /**
+     * Idle check interval in minutes when no live matches exist (default 15m).
+     */
+    public static function idleCheckIntervalMinutes(): int
     {
-        $val = (int) self::get('poll_interval_odi', 25);
-        return max(5, min(180, $val));
+        $val = (int) self::get('idle_check_interval_minutes', 15);
+        return max(1, min(1440, $val));
     }
 
-    public static function pollIntervalTest(): int
+    /**
+     * Whether daily auto-OFF/ON schedule is enabled (default true).
+     */
+    public static function isScheduleEnabled(): bool
     {
-        $val = (int) self::get('poll_interval_test', 30);
-        return max(5, min(300, $val));
+        return filter_var(self::get('poller_schedule_enabled', '1'), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
+     * Daily OFF start time in HH:MM (IST, default 00:00).
+     */
+    public static function scheduleOffStart(): string
+    {
+        return (string) self::get('poller_off_start', '00:00');
+    }
+
+    /**
+     * Daily OFF end time in HH:MM (IST, default 09:00).
+     */
+    public static function scheduleOffEnd(): string
+    {
+        return (string) self::get('poller_off_end', '09:00');
+    }
+
+    /**
+     * OFF mode: 'idle' (1 call/hr) or 'full_off' (0 calls). Default 'idle'.
+     */
+    public static function scheduleOffMode(): string
+    {
+        $mode = (string) self::get('poller_off_mode', 'idle');
+        return in_array($mode, ['idle', 'full_off'], true) ? $mode : 'idle';
+    }
+
+    /**
+     * Days of week (lowercase 3-letter: mon..sun) when schedule applies.
+     *
+     * @return array<int, string>
+     */
+    public static function scheduleDays(): array
+    {
+        $raw = self::get('poller_schedule_days', '["mon","tue","wed","thu","fri","sat","sun"]');
+        if (is_array($raw)) {
+            return $raw;
+        }
+        $decoded = json_decode((string) $raw, true);
+        if (is_array($decoded) && count($decoded) > 0) {
+            return array_values(array_map('strtolower', $decoded));
+        }
+        return ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+    }
+
+    /**
+     * Check if manual Force ON override is currently active.
+     */
+    public static function isForceOnActive(): bool
+    {
+        try {
+            $until = Cache::get('cricket:poller:force_on_until');
+            if (!$until) {
+                return false;
+            }
+            return \Carbon\Carbon::parse($until, 'Asia/Kolkata')->isFuture();
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Activate manual Force ON override for N hours (default 2).
+     */
+    public static function activateForceOn(int $hours = 2): \Carbon\Carbon
+    {
+        $until = now('Asia/Kolkata')->addHours($hours);
+        Cache::put('cricket:poller:force_on_until', $until->toIso8601String(), $hours * 3600);
+        return $until;
+    }
+
+    /**
+     * Check if current IST time falls inside the configured daily OFF window.
+     */
+    public static function isInOffWindow(?\Carbon\Carbon $nowIst = null): bool
+    {
+        if (!self::isScheduleEnabled()) {
+            return false;
+        }
+
+        $nowIst = $nowIst ? $nowIst->copy()->setTimezone('Asia/Kolkata') : now('Asia/Kolkata');
+        $todayKey = strtolower($nowIst->format('D'));
+        if (!in_array($todayKey, self::scheduleDays(), true)) {
+            return false;
+        }
+
+        $start = self::scheduleOffStart();
+        $end = self::scheduleOffEnd();
+        $currentHm = $nowIst->format('H:i');
+
+        if ($start === $end) {
+            return false;
+        }
+
+        if ($start < $end) {
+            return $currentHm >= $start && $currentHm < $end;
+        }
+
+        // Crosses midnight (e.g., 23:00 to 07:00)
+        return $currentHm >= $start || $currentHm < $end;
+    }
+
+    /**
+     * Ensure default poller settings rows exist in DB (migrating legacy interval once if present).
+     */
+    public static function ensurePollerDefaults(): void
+    {
+        try {
+            if (AppSetting::where('key', 'single_live_poll_interval')->doesntExist()) {
+                $legacy = AppSetting::where('key', 'poll_interval_t20')->value('value');
+                $defaultInterval = $legacy !== null ? (string) max(3, min(300, (int) $legacy)) : '10';
+                self::set('single_live_poll_interval', $defaultInterval);
+            }
+
+            $defaults = [
+                'live_engine_enabled' => '1',
+                'idle_check_interval_minutes' => '15',
+                'poller_schedule_enabled' => '1',
+                'poller_off_start' => '00:00',
+                'poller_off_end' => '09:00',
+                'poller_off_mode' => 'idle',
+                'poller_schedule_days' => json_encode(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']),
+            ];
+
+            foreach ($defaults as $key => $val) {
+                if (AppSetting::where('key', $key)->doesntExist()) {
+                    self::set($key, $val);
+                }
+            }
+        } catch (\Throwable $e) {
+            // Ignore DB errors during bootstrap
+        }
     }
 
     /**
