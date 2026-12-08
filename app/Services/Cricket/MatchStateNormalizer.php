@@ -3,9 +3,16 @@
 namespace App\Services\Cricket;
 
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
 
 class MatchStateNormalizer
 {
+    public const BUCKET_LIVE = 'live';
+    public const BUCKET_UPCOMING = 'upcoming';
+    public const BUCKET_FINISHED = 'finished';
+    public const SCORE_YET_TO_BAT = 'Yet to bat';
+    public const SCORE_IN_PROGRESS = 'In Progress';
+
     /**
      * Keywords in state/status/match_status indicating a finished match.
      */
@@ -13,7 +20,6 @@ class MatchStateNormalizer
         'complete',
         'completed',
         'finished',
-        'result',
         'abandon',
         'abandoned',
         'cancel',
@@ -52,38 +58,77 @@ class MatchStateNormalizer
         'stumps',
         'lunch',
         'tea',
-        'day ',
         'rain',
         'delay',
     ];
 
     /**
+     * Word-boundary-safe keyword check.
+     * Uses str_contains for multi-word phrases and \b regex for single-word keywords.
+     */
+    protected static function containsKeyword(string $haystack, string $keyword): bool
+    {
+        if (str_contains($keyword, ' ')) {
+            return str_contains($haystack, $keyword);
+        }
+
+        return (bool) preg_match('/\b' . preg_quote($keyword, '/') . '\b/i', $haystack);
+    }
+
+    /**
+     * Determine if a toss string indicates the toss has not yet been decided.
+     */
+    protected static function isUndecidedToss(string $toss): bool
+    {
+        $normalized = strtolower(trim($toss));
+        if ($normalized === '') {
+            return true;
+        }
+
+        foreach (['undecided', 'yet to', 'not decided', 'delayed', 'await', 'pending', 'to be decided'] as $phrase) {
+            if (str_contains($normalized, $phrase)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Single authoritative classifier: returns 'live', 'upcoming', or 'finished'.
      *
+     * Callers SHOULD pass $archivedIds as an associative map [$id => true] for O(1) lookup.
+     *
      * @param array<string, mixed> $match
-     * @param array<int|string, bool|int|string> $archivedIds Map or list of archived match IDs from finished_matches
+     * @param array<int|string, bool|int|string> $archivedIds Associative map [$id => true] (preferred) or list of archived match IDs
      */
     public static function classify(array $match, array $archivedIds = []): string
     {
         $matchId = (string) ($match['match_id'] ?? $match['id'] ?? '');
 
         // Rule A — DB Archive Override (Highest Priority)
+        // List fallback — O(n); prefer associative map for large datasets.
         if ($matchId !== '' && (isset($archivedIds[$matchId]) || in_array($matchId, $archivedIds, true))) {
-            return 'finished';
+            try {
+                Log::debug('MatchStateNormalizer: archive override', ['match_id' => $matchId]);
+            } catch (\Throwable) {
+            }
+
+            return self::BUCKET_FINISHED;
         }
 
         // Rule B — Finished / Completed Detection
         if (self::isFinished($match)) {
-            return 'finished';
+            return self::BUCKET_FINISHED;
         }
 
         // Rule C — Live Detection
         if (self::isLive($match)) {
-            return 'live';
+            return self::BUCKET_LIVE;
         }
 
         // Rule D — Upcoming Default
-        return 'upcoming';
+        return self::BUCKET_UPCOMING;
     }
 
     /**
@@ -101,12 +146,19 @@ class MatchStateNormalizer
             return true;
         }
 
-        $stateFields = array_filter([$state, $status, $matchStatus], fn ($v) => $v !== '');
+        $stateFields = array_filter([$state, $status, $matchStatus, $matchDesc], fn ($v) => $v !== '');
         foreach ($stateFields as $field) {
             foreach (self::FINISHED_STATE_KEYWORDS as $kw) {
-                if (str_contains($field, $kw)) {
+                if (self::containsKeyword($field, $kw)) {
                     return true;
                 }
+            }
+            if (self::containsKeyword($field, 'result')
+                && !str_contains($field, 'await')
+                && !str_contains($field, 'pending')
+                && !str_contains($field, 'yet')
+            ) {
+                return true;
             }
         }
 
@@ -120,8 +172,18 @@ class MatchStateNormalizer
         }
 
         // Chasing innings target achieved or 2nd innings all out / overs exhausted
+        $isSecondInnings = false;
+        if (is_array($match['live_inning'] ?? null)) {
+            $innNo = (int) ($match['live_inning']['innings'] ?? $match['live_inning']['innings_no'] ?? $match['live_inning']['inning'] ?? 0);
+            $isSecondInnings = $innNo >= 2;
+        }
+        if (!$isSecondInnings) {
+            $scoreB = (string) ($match['score_b'] ?? $match['team_b_score'] ?? '');
+            $isSecondInnings = trim($scoreB) !== '' && !self::isEmptyScore($scoreB);
+        }
+
         $target = (int) ($match['target'] ?? $match['target_runs'] ?? 0);
-        if ($target > 0) {
+        if ($target > 0 && $isSecondInnings) {
             $currentRuns = self::extractCurrentRuns($match);
             if ($currentRuns !== null && $currentRuns >= $target) {
                 return true;
@@ -138,6 +200,11 @@ class MatchStateNormalizer
 
         // Stale Live Timeout Guard
         if (self::isStaleLiveMatch($match, $state, $status, $result)) {
+            try {
+                Log::debug('MatchStateNormalizer: stale live timeout', ['match_id' => $match['match_id'] ?? $match['id'] ?? null]);
+            } catch (\Throwable) {
+            }
+
             return true;
         }
 
@@ -156,9 +223,20 @@ class MatchStateNormalizer
         $state = strtolower(trim((string) ($match['state'] ?? '')));
         $status = strtolower(trim((string) ($match['status'] ?? $match['match_status'] ?? '')));
 
-        foreach (self::LIVE_STATE_KEYWORDS as $kw) {
-            if (($state !== '' && str_contains($state, $kw)) || ($status !== '' && str_contains($status, $kw))) {
-                return true;
+        if (preg_match('/\bday\s*\d/i', $state) || preg_match('/\bday\s*\d/i', $status)) {
+            return true;
+        }
+
+        $isDelayedStart = str_contains($state, 'delayed start')
+            || str_contains($state, 'start delayed')
+            || str_contains($status, 'delayed start')
+            || str_contains($status, 'start delayed');
+
+        if (!$isDelayedStart) {
+            foreach (self::LIVE_STATE_KEYWORDS as $kw) {
+                if (($state !== '' && self::containsKeyword($state, $kw)) || ($status !== '' && self::containsKeyword($status, $kw))) {
+                    return true;
+                }
             }
         }
 
@@ -177,7 +255,7 @@ class MatchStateNormalizer
             return true;
         }
 
-        if ($toss !== '' && !$isExplicitScheduled && !CricketLiveApiService::isUndecidedToss($toss)) {
+        if ($toss !== '' && !$isExplicitScheduled && !self::isUndecidedToss($toss)) {
             return true;
         }
 
@@ -251,24 +329,24 @@ class MatchStateNormalizer
         }
 
         // Absolute "Yet to bat" & No-False-DNB Rendering Rule
-        if ($bucket === 'finished') {
+        if ($bucket === self::BUCKET_FINISHED) {
             // Never default empty finished scores to "DNB" or "Yet to bat"
             return ['score_a' => $scoreA, 'score_b' => $scoreB];
         }
 
-        if ($bucket === 'live') {
+        if ($bucket === self::BUCKET_LIVE) {
             $hasPlayStarted = trim((string) ($match['need_run_ball'] ?? '')) !== ''
                 || (int) ($match['target'] ?? $match['target_runs'] ?? 0) > 0
-                || trim((string) ($match['toss'] ?? '')) !== '';
+                || (!empty($match['live_inning']) && is_array($match['live_inning']) && !empty($match['live_inning']['runs'] ?? null));
 
             // 1st innings: one team has a score, the other may show "Yet to bat"
             if ($scoreA !== '' && $scoreB === '') {
-                $scoreB = 'Yet to bat';
+                $scoreB = self::SCORE_YET_TO_BAT;
             } elseif ($scoreB !== '' && $scoreA === '') {
-                $scoreA = 'Yet to bat';
+                $scoreA = self::SCORE_YET_TO_BAT;
             } elseif ($scoreA === '' && $scoreB === '' && $hasPlayStarted) {
                 // Never render "Yet to bat" on BOTH teams when play has begun
-                $scoreA = 'In Progress';
+                $scoreA = self::SCORE_IN_PROGRESS;
                 $scoreB = '-';
             }
         }
@@ -361,7 +439,7 @@ class MatchStateNormalizer
             return true;
         }
         $lower = strtolower(trim($score));
-        return in_array($lower, ['', 'yet to bat', 'dnb', 'dnb - did not bat', 'did not bat', 'null', 'n/a', '-', '0/0', '0/0 (0)', '0/0 (0.0)'], true);
+        return in_array($lower, ['', 'yet to bat', 'dnb', 'dnb - did not bat', 'did not bat', 'null', 'n/a', '-'], true);
     }
 
     /**
@@ -378,7 +456,7 @@ class MatchStateNormalizer
 
         $raw = self::extractRawScores($match);
         foreach ([$raw['score_b'], $raw['score_a']] as $score) {
-            if ($score !== '' && preg_match('/^(\d+)\s*\//', trim($score), $m)) {
+            if ($score !== '' && preg_match('/^(\d+)(?:\s*[\/\-]|\s*\()/', trim($score), $m)) {
                 return (int) $m[1];
             }
         }
@@ -393,7 +471,7 @@ class MatchStateNormalizer
      */
     private static function isStaleLiveMatch(array $match, string $state, string $status, string $result): bool
     {
-        if ($result !== '') {
+        if ($result !== '' && !self::isEmptyScore($result)) {
             return false;
         }
 
@@ -469,7 +547,7 @@ class MatchStateNormalizer
             return 'Live-Stumps';
         }
 
-        if (preg_match('/Innings\s*Break|Lunch|Tea|Drinks|Interval|\bBreak\b/i', $status)) {
+        if (preg_match('/Innings\s*Break|Drinks\s*Break|Lunch|Tea|Interval|Stumps/i', $status)) {
             return 'Live-Interval';
         }
 
@@ -477,7 +555,9 @@ class MatchStateNormalizer
             return 'Live-Rain';
         }
 
-        if (preg_match('/Finished|Won|Drawn|Abandoned|No Result|Complete|Cancell?ed/i', $status)) {
+        if (preg_match('/Finished|Drawn|Abandoned|No Result|Complete|Cancell?ed/i', $status)
+            || preg_match('/\bWon\s+by\b|\bWon\s*$/i', $status)
+        ) {
             return 'Finished';
         }
 
@@ -500,9 +580,7 @@ class MatchStateNormalizer
      */
     public static function parseBall(array $comment): array
     {
-        $runsRaw = trim((string) ($comment['runs'] ?? $comment['run'] ?? ''));
         $post = trim((string) ($comment['post'] ?? $comment['text'] ?? $comment['commentary'] ?? $comment['comm'] ?? $comment['description'] ?? $comment['title'] ?? ''));
-        $postLower = strtolower($post);
         $oversStr = trim((string) ($comment['overs'] ?? $comment['over'] ?? ''));
         $innings = self::firstNonEmptyString([
             $comment['innings'] ?? null,
@@ -718,9 +796,9 @@ class MatchStateNormalizer
             if ($ballId !== '') {
                 $dedupKey = $parsed['overs'] . '|' . $ballId . '|' . ($parsed['ball_in_over'] ?? '');
             } else {
-                $dedupKey = $parsed['overs'] . '|' . $parsed['display'] . '|' . $idx;
+                $dedupKey = $parsed['overs'] . '|' . $parsed['display'] . '|' . ($parsed['innings'] ?? '') . '|' . ($parsed['ball_in_over'] ?? '');
             }
-            if ($dedupKey !== '||' && isset($seen[$dedupKey])) {
+            if ($dedupKey !== '|||' && isset($seen[$dedupKey])) {
                 continue;
             }
             $seen[$dedupKey] = true;
@@ -1109,7 +1187,8 @@ class MatchStateNormalizer
         }
 
         // If current (newest) over is incomplete, append hollow circles for remaining legal balls
-        if ($lastOver !== null && $lastOverLegalBalls > 0 && $lastOverLegalBalls < 6) {
+        $isFinishedMatch = self::classify($match) === self::BUCKET_FINISHED;
+        if (!$isFinishedMatch && $lastOver !== null && $lastOverLegalBalls > 0 && $lastOverLegalBalls < 6) {
             $remaining = 6 - $lastOverLegalBalls;
             for ($i = 0; $i < $remaining; $i++) {
                 $grouped[] = ['kind' => 'empty'];
@@ -1143,6 +1222,7 @@ class MatchStateNormalizer
             return null;
         }
 
+        // Note: "rate" = (odds - 1) * 100 = net profit % on stake (payout rate), not implied probability.
         $minRate = (int) round(($favOdds - 1.0) * 100);
         $maxRate = $minRate + 2;
 
@@ -1162,8 +1242,14 @@ class MatchStateNormalizer
         string $oversStr,
         string $format,
         bool $isSecondInnings,
-        bool $isFinished
+        bool $isFinished,
+        array $match = []
     ): ?array {
+        if (!empty($match) && is_array($match['live_inning'] ?? null)) {
+            $innNo = (int) ($match['live_inning']['innings'] ?? $match['live_inning']['innings_no'] ?? $match['live_inning']['inning'] ?? 0);
+            $isSecondInnings = $isSecondInnings || $innNo >= 2;
+        }
+
         if ($isSecondInnings || $isFinished) {
             return null;
         }
@@ -1245,25 +1331,29 @@ class MatchStateNormalizer
         $fowList = is_array($currentInning['fall_of_wickets'] ?? null)
             ? $currentInning['fall_of_wickets']
             : (is_array($match['fall_of_wickets'] ?? null) ? $match['fall_of_wickets'] : []);
+
+        if (empty($fowList)) {
+            $wicketsSource = is_array($match['wickets'] ?? null)
+                ? $match['wickets']
+                : (is_array($scorecardData['wickets'] ?? null) ? $scorecardData['wickets'] : []);
+            if (!empty($wicketsSource)) {
+                if (array_is_list($wicketsSource)) {
+                    $fowList = $wicketsSource;
+                } else {
+                    foreach (array_reverse($wicketsSource, true) as $innWickets) {
+                        if (is_array($innWickets) && !empty($innWickets)) {
+                            $fowList = $innWickets;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
         $battingList = is_array($currentInning['batting'] ?? null) ? $currentInning['batting'] : [];
-
-        $oversToBalls = static function (string $ov): int {
-            $ov = trim($ov);
-            if ($ov === '') {
-                return 0;
-            }
-            if (str_contains($ov, '.')) {
-                [$o, $b] = explode('.', $ov, 2);
-
-                return ((int) $o * 6) + min(5, max(0, (int) $b));
-            }
-
-            return (int) $ov * 6;
-        };
 
         $curRuns = (int) ($currentInning['runs'] ?? $match['current_runs'] ?? 0);
         $curOvers = (string) ($currentInning['overs'] ?? $match['current_overs'] ?? '');
-        $curBalls = $oversToBalls($curOvers);
+        $curBalls = self::oversToBalls($curOvers);
 
         // 1. Partnership
         $partRuns = null;
@@ -1275,7 +1365,7 @@ class MatchStateNormalizer
             $lastFow = end($fowList);
             $fowScoreStr = (string) ($lastFow['score'] ?? '');
             $fowRuns = (int) explode('/', $fowScoreStr)[0];
-            $fowBalls = $oversToBalls((string) ($lastFow['over'] ?? $lastFow['overs'] ?? ''));
+            $fowBalls = self::oversToBalls((string) ($lastFow['over'] ?? $lastFow['overs'] ?? ''));
             if ($curRuns >= $fowRuns && $curBalls >= $fowBalls) {
                 $partRuns = $curRuns - $fowRuns;
                 $partBalls = $curBalls - $fowBalls;
@@ -1301,17 +1391,32 @@ class MatchStateNormalizer
             }
         }
 
-        $partnershipText = $partRuns !== null ? "{$partRuns} ({$partBalls})" : '';
+        $partnershipText = $partRuns !== null ? "{$partRuns} (" . ($partBalls ?? 0) . ")" : '';
         $partnershipBatters = implode(', ', $batterParts);
 
         // 2. Last Wicket
         $lastWicketText = 'No wicket fallen yet';
         if (!empty($fowList)) {
             $lastFow = end($fowList);
+            $maxBalls = -1;
+            foreach ($fowList as $fowItem) {
+                if (!is_array($fowItem)) {
+                    continue;
+                }
+                $ovRaw = trim((string) ($fowItem['over'] ?? $fowItem['overs'] ?? $fowItem['fall'] ?? ''));
+                $ovClean = trim((string) preg_replace('/\s*ov\s*$/i', '', $ovRaw));
+                $balls = self::oversToBalls($ovClean);
+                if ($balls > $maxBalls) {
+                    $maxBalls = $balls;
+                    $lastFow = $fowItem;
+                }
+            }
+
             $player = trim((string) ($lastFow['balwer'] ?? $lastFow['player'] ?? $lastFow['name'] ?? ''));
             $dismissal = trim((string) ($lastFow['batsman'] ?? $lastFow['dismissal'] ?? ''));
             $fowScore = trim((string) ($lastFow['score'] ?? ''));
-            $fowOver = trim((string) ($lastFow['over'] ?? $lastFow['overs'] ?? ''));
+            $fowOverRaw = trim((string) ($lastFow['over'] ?? $lastFow['overs'] ?? $lastFow['fall'] ?? ''));
+            $fowOver = trim((string) preg_replace('/\s*ov\s*$/i', '', $fowOverRaw));
 
             $runsBallsStr = '';
             if ($player !== '' && !empty($battingList)) {
@@ -1332,9 +1437,9 @@ class MatchStateNormalizer
             $left = implode(' ', $parts);
             $right = trim(($fowScore !== '' ? $fowScore : '') . ($fowOver !== '' ? " in {$fowOver} ov" : ''));
             if ($left !== '' && $right !== '') {
-                $lastWicketText = "{$left} - {$right}";
+                $lastWicketText = "OUT ! {$left} - {$right}";
             } elseif ($left !== '' || $right !== '') {
-                $lastWicketText = $left !== '' ? $left : $right;
+                $lastWicketText = $left !== '' ? "OUT ! {$left}" : $right;
             }
         }
 
@@ -1378,7 +1483,7 @@ class MatchStateNormalizer
      */
     public static function computeRequiredRunRate(array $match, array $scorecardData = []): ?array
     {
-        $format = strtoupper(trim((string) ($match['format'] ?? '')));
+        $format = strtoupper(trim((string) ($match['format'] ?? $match['match_type'] ?? $match['matchs'] ?? '')));
         $totalOvers = match (true) {
             str_contains($format, 'T10') => 10,
             str_contains($format, 'T20') || str_contains($format, 'IPL') || str_contains($format, 'IT20') => 20,
@@ -1391,13 +1496,22 @@ class MatchStateNormalizer
         }
 
         $homeScoreRaw = (string) ($match['score_a'] ?? $match['home_final_result'] ?? '');
+        $inningsList = is_array($scorecardData['innings'] ?? null) ? $scorecardData['innings'] : [];
+        if (!empty($inningsList)) {
+            $firstInn = $inningsList[0] ?? [];
+            $firstBatTeam = (string) ($firstInn['batting_team'] ?? $firstInn['bat_team'] ?? $firstInn['team_name'] ?? '');
+            $teamA = (string) ($match['team_a'] ?? '');
+            $teamAShort = (string) ($match['team_a_short'] ?? '');
+            if ($firstBatTeam !== '' && !self::teamMatchesInning($firstBatTeam, $teamA, $teamAShort)) {
+                $homeScoreRaw = (string) ($match['score_b'] ?? '');
+            }
+        }
         if (!preg_match('/^\s*(\d+)/', $homeScoreRaw, $hm)) {
             return null;
         }
         $homeRuns = (int) $hm[1];
         $target = $homeRuns + 1;
 
-        $inningsList = is_array($scorecardData['innings'] ?? null) ? $scorecardData['innings'] : [];
         $lastInning = !empty($inningsList) ? end($inningsList) : [];
 
         $currentRuns = null;
