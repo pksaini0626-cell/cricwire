@@ -5,8 +5,12 @@ namespace App\Filament\Pages;
 use App\Services\Cricket\CricketLiveApiService;
 use App\Support\LiveEngineConfig;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Section;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
@@ -50,6 +54,18 @@ class LiveEngineSettings extends Page
                         ->send();
                 }),
 
+            Action::make('forceOnTwoHours')
+                ->label(LiveEngineConfig::isForceOnActive() ? 'Force ON Active (2h)' : 'Force ON for next 2 hours')
+                ->icon('heroicon-o-fire')
+                ->color(LiveEngineConfig::isForceOnActive() ? 'success' : 'primary')
+                ->action(function () {
+                    $until = LiveEngineConfig::activateForceOn(2);
+                    Notification::make()
+                        ->title('Force ON activated until ' . $until->format('H:i') . ' IST')
+                        ->success()
+                        ->send();
+                }),
+
             Action::make('syncIccRankings')
                 ->label('Sync ICC Rankings Now')
                 ->icon('heroicon-o-arrow-path')
@@ -84,14 +100,18 @@ class LiveEngineSettings extends Page
 
     public function mount(): void
     {
+        LiveEngineConfig::ensurePollerDefaults();
+
         $this->form->fill([
             'live_engine_enabled' => LiveEngineConfig::isEnabled(),
-            'poll_interval_t20' => LiveEngineConfig::pollIntervalT20(),
-            'poll_interval_odi' => LiveEngineConfig::pollIntervalOdi(),
-            'poll_interval_test' => LiveEngineConfig::pollIntervalTest(),
-            'daily_api_call_limit' => LiveEngineConfig::dailyApiCallLimit(),
+            'single_live_poll_interval' => LiveEngineConfig::singleLiveIntervalSeconds(),
+            'idle_check_interval_minutes' => LiveEngineConfig::idleCheckIntervalMinutes(),
+            'poller_schedule_enabled' => LiveEngineConfig::isScheduleEnabled(),
+            'poller_off_start' => LiveEngineConfig::scheduleOffStart(),
+            'poller_off_end' => LiveEngineConfig::scheduleOffEnd(),
+            'poller_off_mode' => LiveEngineConfig::scheduleOffMode(),
+            'poller_schedule_days' => LiveEngineConfig::scheduleDays(),
             'show_market_rates_and_session' => LiveEngineConfig::isMarketRatesEnabled(),
-            'polling_interval_seconds' => LiveEngineConfig::pollingInterval(),
 
             // Social media links & toggles
             'social_telegram_url' => LiveEngineConfig::get('social_telegram_url', 'https://t.me/cricwireofficial'),
@@ -186,48 +206,76 @@ class LiveEngineSettings extends Page
                             ->default(false),
                     ])->columns(2),
 
-                Section::make('Live Poller & Adaptive Engine Configuration')
-                    ->description('Control background live polling behavior, format-wise delays, and daily API safety quotas.')
+                Section::make('Live Poller Control')
+                    ->description('Single global bulk API polling control with daily IST schedule and automatic on-demand wake.')
                     ->schema([
                         Toggle::make('live_engine_enabled')
-                            ->label('Enable Background Live Poller')
-                            ->helperText('When turned off, the live poller enters an idle sleep state without making upstream API calls.')
+                            ->label('Master Switch')
+                            ->helperText('When OFF, worker enters IDLE mode (1 heartbeat call/hour) and wakes automatically if any user opens a match.')
                             ->default(true),
 
-                        TextInput::make('poll_interval_t20')
-                            ->label('T20 / T10 Polling Delay (Seconds)')
-                            ->helperText('Polling interval for T20/T10 matches (default: 10 seconds).')
+                        Placeholder::make('poller_timezone')
+                            ->label('Timezone')
+                            ->content('Asia/Kolkata (IST) — Fixed'),
+
+                        TextInput::make('single_live_poll_interval')
+                            ->label('Single Live Poll Interval (Seconds)')
+                            ->helperText('Live match hone par bulk API kitne sec me hit hogi. Single value for all matches.')
                             ->numeric()
                             ->minValue(3)
-                            ->maxValue(120)
+                            ->maxValue(300)
                             ->default(10)
                             ->required(),
 
-                        TextInput::make('poll_interval_odi')
-                            ->label('ODI Polling Delay (Seconds)')
-                            ->helperText('Polling interval for 50-50 ODI matches (default: 25 seconds).')
+                        TextInput::make('idle_check_interval_minutes')
+                            ->label('Idle Check Interval (Minutes)')
+                            ->helperText('Koi live match na ho to kitni der me 1 check call hogi.')
                             ->numeric()
-                            ->minValue(5)
-                            ->maxValue(180)
-                            ->default(25)
+                            ->minValue(1)
+                            ->maxValue(1440)
+                            ->default(15)
                             ->required(),
 
-                        TextInput::make('poll_interval_test')
-                            ->label('Test Match Polling Delay (Seconds)')
-                            ->helperText('Polling interval for Test matches (default: 30 seconds).')
-                            ->numeric()
-                            ->minValue(5)
-                            ->maxValue(300)
-                            ->default(30)
+                        Toggle::make('poller_schedule_enabled')
+                            ->label('Enable Daily Schedule (Auto OFF / ON)')
+                            ->default(true)
+                            ->columnSpanFull(),
+
+                        TimePicker::make('poller_off_start')
+                            ->label('Daily OFF Start Time (IST)')
+                            ->seconds(false)
+                            ->default('00:00')
                             ->required(),
 
-                        TextInput::make('daily_api_call_limit')
-                            ->label('Daily API Call Safety Limit')
-                            ->helperText('Safety cap below 5,000/day quota (default: 4800). Polling suspends when reached.')
-                            ->numeric()
-                            ->minValue(100)
-                            ->default(4800)
+                        TimePicker::make('poller_off_end')
+                            ->label('Daily OFF End Time (IST)')
+                            ->seconds(false)
+                            ->default('09:00')
                             ->required(),
+
+                        Select::make('poller_off_mode')
+                            ->label('OFF Mode')
+                            ->options([
+                                'full_off' => 'Full OFF - No API call at all',
+                                'idle' => 'Idle - 1 call per hour only',
+                            ])
+                            ->default('idle')
+                            ->required(),
+
+                        CheckboxList::make('poller_schedule_days')
+                            ->label('Apply on Days')
+                            ->options([
+                                'mon' => 'Mon',
+                                'tue' => 'Tue',
+                                'wed' => 'Wed',
+                                'thu' => 'Thu',
+                                'fri' => 'Fri',
+                                'sat' => 'Sat',
+                                'sun' => 'Sun',
+                            ])
+                            ->columns(7)
+                            ->default(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])
+                            ->columnSpanFull(),
                     ])->columns(2),
             ])
             ->statePath('data');
@@ -238,12 +286,14 @@ class LiveEngineSettings extends Page
         $state = $this->form->getState();
 
         LiveEngineConfig::set('live_engine_enabled', (bool) ($state['live_engine_enabled'] ?? true));
-        LiveEngineConfig::set('poll_interval_t20', (int) ($state['poll_interval_t20'] ?? 10));
-        LiveEngineConfig::set('poll_interval_odi', (int) ($state['poll_interval_odi'] ?? 25));
-        LiveEngineConfig::set('poll_interval_test', (int) ($state['poll_interval_test'] ?? 30));
-        LiveEngineConfig::set('daily_api_call_limit', (int) ($state['daily_api_call_limit'] ?? 4800));
+        LiveEngineConfig::set('single_live_poll_interval', (int) ($state['single_live_poll_interval'] ?? 10));
+        LiveEngineConfig::set('idle_check_interval_minutes', (int) ($state['idle_check_interval_minutes'] ?? 15));
+        LiveEngineConfig::set('poller_schedule_enabled', (bool) ($state['poller_schedule_enabled'] ?? true));
+        LiveEngineConfig::set('poller_off_start', substr((string) ($state['poller_off_start'] ?? '00:00'), 0, 5));
+        LiveEngineConfig::set('poller_off_end', substr((string) ($state['poller_off_end'] ?? '09:00'), 0, 5));
+        LiveEngineConfig::set('poller_off_mode', (string) ($state['poller_off_mode'] ?? 'idle'));
+        LiveEngineConfig::set('poller_schedule_days', json_encode(array_values($state['poller_schedule_days'] ?? ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])));
         LiveEngineConfig::set('show_market_rates_and_session', (bool) ($state['show_market_rates_and_session'] ?? true));
-        LiveEngineConfig::set('polling_interval_seconds', (int) ($state['polling_interval_seconds'] ?? 30));
 
         LiveEngineConfig::set('social_telegram_url', (string) ($state['social_telegram_url'] ?? ''));
         LiveEngineConfig::set('social_telegram_enabled', (bool) ($state['social_telegram_enabled'] ?? false));

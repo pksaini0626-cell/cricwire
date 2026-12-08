@@ -19,7 +19,9 @@ class CricketRedisWorker extends Command
      *
      * @var string
      */
-    protected $signature = 'cricket:redis-worker';
+    protected $signature = 'cricket:redis-worker
+        {--dry-run-restart-check : Print restart check diagnostics and exit without modifying state}
+        {--dry-run-schedule : Print current schedule, idle, watcher, and next action diagnostics and exit}';
 
     /**
      * The console command description.
@@ -38,17 +40,91 @@ class CricketRedisWorker extends Command
     /**
      * Execute the console command.
      */
-    public function handle(CricketLiveApiService $cricketService): void
+    public function handle(CricketLiveApiService $cricketService): int
     {
+        $startedAt = microtime(true);
+
+        if ($this->option('dry-run-restart-check')) {
+            $diag = $this->evaluateGracefulRestart($startedAt);
+            $this->line('would_restart=' . ($diag['would_restart'] ? 'true' : 'false'));
+            $this->line('current_time_ist=' . $diag['current_time_ist']);
+            $this->line('live_count=' . ($diag['live_count'] ?? 'unknown'));
+            $this->line('uptime_seconds=' . $diag['uptime_seconds']);
+            $this->line('memory_mb=' . $diag['memory_mb']);
+            $this->line('reason=' . $diag['reason']);
+            return self::SUCCESS;
+        }
+
+        if ($this->option('dry-run-schedule')) {
+            $diag = $this->evaluatePollerSchedule();
+            $this->line('now_ist=' . $diag['now_ist']);
+            $this->line('master=' . ($diag['master'] ? 'ON' : 'OFF'));
+            $this->line('in_off_window=' . ($diag['in_off_window'] ? 'true' : 'false'));
+            $this->line('force_on=' . ($diag['force_on'] ? 'true' : 'false'));
+            $this->line('live_count=' . $diag['live_count']);
+            $this->line('watcher_count=' . $diag['watcher_count']);
+            $this->line('next_action=' . $diag['next_action']);
+            return self::SUCCESS;
+        }
+
         $this->info('[' . now()->toDateTimeString() . '] Starting pure in-memory Cricket Redis Worker daemon...');
+        $lastMode = null;
 
         while (true) {
             try {
-                // Step 1 — Admin Master Switch
-                if (!LiveEngineConfig::isEnabled()) {
-                    $this->line('[' . now()->toDateTimeString() . '] Live engine disabled via Admin settings. Sleeping 10s...');
-                    sleep(10);
+                $restartCheck = $this->evaluateGracefulRestart($startedAt);
+                if ($restartCheck['would_restart']) {
+                    if ($restartCheck['reason'] === 'memory_limit_256mb') {
+                        Log::warning('CricketRedisWorker: graceful memory-limit restart', [
+                            'uptime' => $restartCheck['uptime_seconds'],
+                            'memory_mb' => $restartCheck['memory_mb'],
+                        ]);
+                    } else {
+                        Log::info('CricketRedisWorker: graceful nightly restart, no live match', [
+                            'uptime' => $restartCheck['uptime_seconds'],
+                            'memory_mb' => $restartCheck['memory_mb'],
+                        ]);
+                        Cache::put('cricket:worker:last_graceful_restart', now('Asia/Kolkata')->toIso8601String(), 20 * 3600);
+                    }
+                    sleep(2);
+                    return self::SUCCESS;
+                }
+                // Step 1 — Evaluate Poller Mode (Master Switch, Schedule, Force ON, On-Demand Wake)
+                $schedule = $this->evaluatePollerSchedule();
+                $currentMode = $schedule['mode'];
+
+                if ($lastMode !== null && $lastMode !== $currentMode) {
+                    Log::info("CricketRedisWorker: mode transition {$lastMode} -> {$currentMode}", [
+                        'now_ist' => $schedule['now_ist'],
+                        'master' => $schedule['master'] ? 'ON' : 'OFF',
+                        'in_off_window' => $schedule['in_off_window'],
+                        'watcher_count' => $schedule['watcher_count'],
+                    ]);
+                }
+                $lastMode = $currentMode;
+
+                if ($currentMode === 'IDLE') {
+                    if (!$schedule['master']) {
+                        $this->line('[' . $schedule['now_ist'] . '] Poller IDLE - master OFF');
+                        Log::info('CricketRedisWorker: Poller IDLE - master OFF');
+                    } else {
+                        $this->line('[' . $schedule['now_ist'] . '] Poller IDLE - schedule OFF window (' . $schedule['off_mode'] . ')');
+                        Log::info('CricketRedisWorker: Poller IDLE - schedule OFF window (' . $schedule['off_mode'] . ')');
+                    }
+
+                    // Full OFF: 0 API calls at all. Idle: 1 heartbeat bulk API call per hour.
+                    if ($schedule['off_mode'] === 'idle' && Cache::add('cricket:poller:idle_heartbeat', 1, 3600)) {
+                        if (config('services.cricketapi.provider') === 'api-cricket.com') {
+                            app(ApiCricketService::class)->getLiveScores(true);
+                        }
+                    }
+
+                    $this->sleepWithWakeCheck(3600);
                     continue;
+                }
+
+                if ($currentMode === 'WAKE') {
+                    Log::info('CricketRedisWorker: Idle -> Wake (active watchers detected)');
                 }
 
                 if (config('services.cricketapi.provider') === 'api-cricket.com') {
@@ -321,17 +397,8 @@ class CricketRedisWorker extends Command
         $coveredLiveMatches = $apiCricket->filterAllowedMatches($liveMatches);
 
         if (count($coveredLiveMatches) === 0) {
-            $sleepSec = $apiCricket->getSecondsUntilNextActiveMatch();
-            $nextMatch = ManagedMatch::where('is_covered', true)
-                ->whereNotNull('start_time_ist')
-                ->where('start_time_ist', '>=', now('Asia/Kolkata')->subMinutes(15))
-                ->orderBy('start_time_ist', 'asc')
-                ->first();
-            $nextTimeStr = $nextMatch?->start_time_ist
-                ? \Carbon\Carbon::parse($nextMatch->start_time_ist, 'Asia/Kolkata')->format('Y-m-d H:i')
-                : 'TBD';
-
-            $msg = "No non-skipped live matches active. Next match at {$nextTimeStr} IST — sleeping {$sleepSec}s (0 API calls)...";
+            $sleepSec = LiveEngineConfig::idleCheckIntervalMinutes() * 60;
+            $msg = "No live matches active. Single Idle Check — sleeping {$sleepSec}s...";
             $this->line('[' . now('Asia/Kolkata')->toDateTimeString() . '] ' . $msg);
             Log::info('CricketRedisWorker: ' . $msg);
 
@@ -406,6 +473,287 @@ class CricketRedisWorker extends Command
             }
         }
 
-        return 5;
+        return LiveEngineConfig::singleLiveIntervalSeconds();
+    }
+
+    /**
+     * Evaluate current poller schedule, master switch, force-on override, and on-demand wake state.
+     *
+     * @return array{now_ist: string, master: bool, in_off_window: bool, force_on: bool, off_mode: string, live_count: int, watcher_count: int, mode: string, next_action: string}
+     */
+    protected function evaluatePollerSchedule(): array
+    {
+        $nowIst = now('Asia/Kolkata');
+
+        try {
+            $master = LiveEngineConfig::isEnabled();
+            $inOffWindow = LiveEngineConfig::isInOffWindow($nowIst);
+            $forceOn = LiveEngineConfig::isForceOnActive();
+            $offMode = LiveEngineConfig::scheduleOffMode();
+            $liveInterval = LiveEngineConfig::singleLiveIntervalSeconds();
+            $idleIntervalSec = LiveEngineConfig::idleCheckIntervalMinutes() * 60;
+        } catch (\Throwable $e) {
+            // Fallback to Normal mode 10s if settings/Redis cannot be read
+            return [
+                'now_ist' => $nowIst->toDateTimeString(),
+                'master' => true,
+                'in_off_window' => false,
+                'force_on' => false,
+                'off_mode' => 'idle',
+                'live_count' => 0,
+                'watcher_count' => 0,
+                'mode' => 'NORMAL',
+                'next_action' => 'POLL 10s',
+            ];
+        }
+
+        $liveMatches = $this->getLiveMatchesFromCache();
+        $liveCount = is_array($liveMatches) ? count($liveMatches) : 0;
+        $hasWatchers = $this->hasWatchers();
+
+        // Force ON overrides Schedule OFF only, NOT Master OFF.
+        $shouldIdle = !$master || ($inOffWindow && !$forceOn);
+
+        if ($shouldIdle && $hasWatchers) {
+            return [
+                'now_ist' => $nowIst->toDateTimeString(),
+                'master' => $master,
+                'in_off_window' => $inOffWindow,
+                'force_on' => $forceOn,
+                'off_mode' => $offMode,
+                'live_count' => $liveCount,
+                'watcher_count' => 1,
+                'mode' => 'WAKE',
+                'next_action' => 'WAKE',
+            ];
+        }
+
+        if ($shouldIdle) {
+            return [
+                'now_ist' => $nowIst->toDateTimeString(),
+                'master' => $master,
+                'in_off_window' => $inOffWindow,
+                'force_on' => $forceOn,
+                'off_mode' => $offMode,
+                'live_count' => $liveCount,
+                'watcher_count' => 0,
+                'mode' => 'IDLE',
+                'next_action' => $offMode === 'full_off' ? 'FULL_OFF 3600s' : 'IDLE 3600s',
+            ];
+        }
+
+        $nextSec = $liveCount > 0 ? $liveInterval : $idleIntervalSec;
+
+        return [
+            'now_ist' => $nowIst->toDateTimeString(),
+            'master' => $master,
+            'in_off_window' => $inOffWindow,
+            'force_on' => $forceOn,
+            'off_mode' => $offMode,
+            'live_count' => $liveCount,
+            'watcher_count' => $hasWatchers ? 1 : 0,
+            'mode' => 'NORMAL',
+            'next_action' => "POLL {$nextSec}s",
+        ];
+    }
+
+    /**
+     * Check if any match currently has active watcher keys in Redis using non-blocking SCAN.
+     */
+    protected function hasWatchers(): bool
+    {
+        try {
+            $redisPrefix = (string) config('database.redis.options.prefix', '');
+            $cachePrefix = (string) config('cache.prefix', '');
+            $basePatterns = ['watching:match:*', 'cricket:watchers:match:*', 'cricket:match_watched:*'];
+            $redis = \Illuminate\Support\Facades\Redis::connection('cache');
+
+            foreach ($basePatterns as $base) {
+                $pattern = $redisPrefix . $cachePrefix . $base;
+                $cursor = '0';
+                do {
+                    $result = $redis->scan($cursor, ['match' => $pattern, 'count' => 20]);
+                    if (!is_array($result) || count($result) < 2) {
+                        break;
+                    }
+                    $cursor = (string) $result[0];
+                    $keys = $result[1] ?? [];
+                    if (is_array($keys) && count($keys) > 0) {
+                        return true;
+                    }
+                } while ($cursor !== '0' && $cursor !== '');
+            }
+        } catch (\Throwable $e) {
+            return false;
+        }
+
+        return false;
+    }
+
+    /**
+     * Sleep in 10-second chunks so on-demand user wake, Force ON, or OFF window end takes effect within 10-15s.
+     */
+    protected function sleepWithWakeCheck(int $totalSeconds): void
+    {
+        $elapsed = 0;
+        while ($elapsed < $totalSeconds) {
+            sleep(10);
+            $elapsed += 10;
+
+            if ($this->hasWatchers()) {
+                break;
+            }
+
+            try {
+                $master = LiveEngineConfig::isEnabled();
+                if ($master && (!LiveEngineConfig::isInOffWindow() || LiveEngineConfig::isForceOnActive())) {
+                    break;
+                }
+            } catch (\Throwable $e) {
+                break;
+            }
+        }
+    }
+
+    /**
+     * Evaluate whether the worker should gracefully exit (code 0) for Supervisor auto-restart.
+     *
+     * @return array{would_restart: bool, current_time_ist: string, live_count: int|null, uptime_seconds: float, memory_mb: float, reason: string}
+     */
+    protected function evaluateGracefulRestart(float $startedAt): array
+    {
+        $nowIst = now('Asia/Kolkata');
+        $timeHm = $nowIst->format('H:i');
+        $uptimeSeconds = round(max(0.0, microtime(true) - $startedAt), 1);
+        $memoryBytes = memory_get_usage(true);
+        $memoryMb = round($memoryBytes / (1024 * 1024), 2);
+
+        $liveMatches = $this->getLiveMatchesFromCache();
+        $liveCount = $liveMatches !== null ? count($liveMatches) : null;
+
+        $base = [
+            'would_restart' => false,
+            'current_time_ist' => $nowIst->toIso8601String(),
+            'live_count' => $liveCount,
+            'uptime_seconds' => $uptimeSeconds,
+            'memory_mb' => $memoryMb,
+        ];
+
+        // Fallback: > 256 MB at ANY time, unless a live match is in last 2 overs / close finish
+        if ($memoryBytes > 256 * 1024 * 1024) {
+            if ($liveMatches !== null && $this->hasCloseFinishMatch($liveMatches)) {
+                return $base + ['reason' => 'memory_over_256mb_but_close_finish'];
+            }
+            return array_merge($base, [
+                'would_restart' => true,
+                'reason' => 'memory_limit_256mb',
+            ]);
+        }
+
+        // Nightly window: 03:30 - 04:30 IST
+        if ($timeHm < '03:30' || $timeHm > '04:30') {
+            return $base + ['reason' => 'outside_nightly_window'];
+        }
+
+        // If Redis/Cache is down or live status cannot be determined, do NOT restart
+        if ($liveMatches === null) {
+            return $base + ['reason' => 'live_status_unavailable'];
+        }
+
+        if ($liveCount > 0 || $this->hasWatchedMatches()) {
+            return $base + ['reason' => 'live_or_watched_match_active'];
+        }
+
+        if ($uptimeSeconds <= 12 * 3600 && $memoryBytes <= 200 * 1024 * 1024) {
+            return $base + ['reason' => 'uptime_and_memory_below_threshold'];
+        }
+
+        try {
+            if (Cache::has('cricket:worker:last_graceful_restart')) {
+                return $base + ['reason' => 'cooldown_active'];
+            }
+        } catch (\Throwable $e) {
+            return $base + ['reason' => 'cache_unavailable'];
+        }
+
+        return array_merge($base, [
+            'would_restart' => true,
+            'reason' => 'nightly_graceful_restart',
+        ]);
+    }
+
+    /**
+     * Read live matches from existing Redis/Cache keys without calling upstream API or DB.
+     * Returns null if Redis/Cache is unavailable or state cannot be determined.
+     */
+    protected function getLiveMatchesFromCache(): ?array
+    {
+        try {
+            $home = Cache::get('cricket:redis:home');
+            if (!is_array($home) || !array_key_exists('live', $home) || !is_array($home['live'])) {
+                return null;
+            }
+            return $home['live'];
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Check if any match currently has active watcher keys in Redis.
+     */
+    protected function hasWatchedMatches(): bool
+    {
+        try {
+            $patterns = ['watching:match:*', 'cricket:watchers:match:*', 'cricket:match_watched:*'];
+            foreach ($patterns as $pattern) {
+                $keys = \Illuminate\Support\Facades\Redis::keys($pattern);
+                if (!empty($keys)) {
+                    return true;
+                }
+            }
+        } catch (\Throwable $e) {
+            // If Redis keys() fails, rely on live_count check
+        }
+
+        return false;
+    }
+
+    /**
+     * Detect if any live match is in the last 2 overs or a close finish.
+     */
+    protected function hasCloseFinishMatch(array $liveMatches): bool
+    {
+        foreach ($liveMatches as $match) {
+            if (!is_array($match)) {
+                continue;
+            }
+
+            $format = strtoupper((string) ($match['format'] ?? $match['match_type'] ?? ''));
+            $maxOvers = match ($format) {
+                'T10' => 10.0,
+                'T20', 'T20I' => 20.0,
+                'ODI' => 50.0,
+                default => 0.0,
+            };
+
+            if ($maxOvers > 0.0) {
+                foreach (['team_a_over', 'team_b_over', 'over_a', 'over_b', 'overs'] as $field) {
+                    $over = (float) ($match[$field] ?? 0);
+                    if ($over >= ($maxOvers - 2.0) && $over <= $maxOvers) {
+                        return true;
+                    }
+                }
+            }
+
+            $needText = strtolower((string) ($match['need_run_ball'] ?? $match['status_note'] ?? ''));
+            if ($needText !== '' && preg_match('/(\d+)\s+runs?\s+in\s+(\d+)\s+balls?/i', $needText, $m)) {
+                if ((int) $m[1] <= 24 || (int) $m[2] <= 12) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }
