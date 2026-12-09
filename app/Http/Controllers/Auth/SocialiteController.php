@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Mail\WelcomeMail;
 use App\Models\User;
 use App\Services\CricGemsService;
 use Carbon\Carbon;
@@ -10,6 +11,7 @@ use Exception;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 
@@ -60,6 +62,14 @@ class SocialiteController extends Controller
                     'last_login_at' => now(),
                     'password' => bcrypt(Str::random(24)),
                 ]);
+
+                if ($user->email) {
+                    try {
+                        Mail::to($user->email)->send(new WelcomeMail($user));
+                    } catch (Exception $e) {
+                        Log::warning('WelcomeMail failed for user ' . $user->id . ': ' . $e->getMessage());
+                    }
+                }
             }
 
             $referralCode = session()->pull('referral_code');

@@ -84,7 +84,7 @@ class NewsArticleResource extends Resource
                             ->rows(2)
                             ->nullable()
                             ->columnSpanFull(),
-                    ])->columns(2),
+                    ])->columns(['default' => 1, 'md' => 2]),
 
                 Forms\Components\Section::make('Article Full Content')
                     ->description('Write, rewrite, format headings, embed inline images, and insert CTAs just like WordPress.')
@@ -320,7 +320,7 @@ class NewsArticleResource extends Resource
 
                         Forms\Components\Hidden::make('series_name')
                             ->dehydrated(),
-                    ])->columns(2),
+                    ])->columns(['default' => 1, 'md' => 2]),
 
                 Forms\Components\Section::make('Guest Author Details')
                     ->description('Community contributor attribution and moderation notes for guest submissions.')
