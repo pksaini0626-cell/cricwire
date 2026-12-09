@@ -22,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             \App\Http\Middleware\CaptureReferralCode::class,
             \App\Http\Middleware\TrackSiteVisitors::class,
+            \App\Http\Middleware\TrackPageViews::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
