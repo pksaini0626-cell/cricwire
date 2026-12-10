@@ -12,6 +12,8 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use FilamentTiptapEditor\Enums\TiptapOutput;
+use FilamentTiptapEditor\TiptapEditor;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 
@@ -89,31 +91,49 @@ class NewsArticleResource extends Resource
                 Forms\Components\Section::make('Article Full Content')
                     ->description('Write, rewrite, format headings, embed inline images, and insert CTAs just like WordPress.')
                     ->schema([
-                        Forms\Components\RichEditor::make('content')
+                        TiptapEditor::make('content')
                             ->label('Article Full Content')
                             ->required()
                             ->columnSpanFull()
-                            ->fileAttachmentsDisk('public')
-                            ->fileAttachmentsDirectory('news-content')
-                            ->fileAttachmentsVisibility('public')
-                            ->toolbarButtons([
-                                'attachFiles',
+                            ->disk('public')
+                            ->directory('news-content')
+                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+                            ->output(TiptapOutput::Html)
+                            ->tools([
+                                'heading',
+                                'bullet-list',
+                                'ordered-list',
+                                'checked-list',
                                 'blockquote',
+                                'hr',
                                 'bold',
-                                'bulletList',
-                                'codeBlock',
-                                'h2',
-                                'h3',
                                 'italic',
-                                'link',
-                                'orderedList',
-                                'redo',
                                 'strike',
                                 'underline',
+                                'superscript',
+                                'subscript',
+                                'lead',
+                                'small',
+                                'color',
+                                'highlight',
+                                'align-left',
+                                'align-center',
+                                'align-right',
+                                'align-justify',
+                                'link',
+                                'media',
+                                'oembed',
+                                'table',
+                                'grid-builder',
+                                'details',
+                                'code-block',
+                                'source',
                                 'undo',
+                                'redo',
+                                'fullscreen',
                             ])
                             ->extraInputAttributes([
-                                'style' => 'min-height: 450px; font-size: 16px; line-height: 1.75;',
+                                'style' => 'min-height: 500px; font-size: 16px; line-height: 1.75;',
                             ]),
 
                         // Quick WordPress-style Custom CTA / Shortcode Inserter Helper
