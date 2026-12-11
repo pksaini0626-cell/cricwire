@@ -14,10 +14,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(
-            \App\Http\Middleware\CrawlerApiShield::class,
+            // \App\Http\Middleware\CrawlerApiShield::class,
         );
         $middleware->prepend(
-            \App\Http\Middleware\HandleSeoRedirects::class,
+            // \App\Http\Middleware\HandleSeoRedirects::class,
         );
         $middleware->web(append: [
             \App\Http\Middleware\CaptureReferralCode::class,
