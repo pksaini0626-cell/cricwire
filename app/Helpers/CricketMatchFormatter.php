@@ -133,7 +133,7 @@ class CricketMatchFormatter
         $matchDesc = (string) ($m['match_desc'] ?? $m['matchs'] ?? $m['raw']['match_desc'] ?? 'Match');
         $venue = (string) ($m['venue'] ?? $m['raw']['venue'] ?? '');
 
-        return array_merge($m, [
+        return [
             'match_id' => $id,
             'id' => $id,
             'team_a' => $teamA,
@@ -157,6 +157,7 @@ class CricketMatchFormatter
             'status' => $status,
             'status_note' => $statusNote,
             'result' => $result,
+            'need_run_ball' => (string) ($m['need_run_ball'] ?? ''),
             'start_time' => $startTime,
             'match_date' => $matchDate,
             'match_time' => $matchTime,
@@ -164,9 +165,18 @@ class CricketMatchFormatter
             'match_type' => $matchType,
             'series' => $series,
             'series_name' => $series,
+            'series_slug' => (string) ($m['series_slug'] ?? ''),
+            'match_slug' => (string) ($m['match_slug'] ?? ''),
             'match_desc' => $matchDesc,
             'matchs' => $matchDesc,
             'venue' => $venue,
-        ]);
+            'toss' => (string) ($m['toss'] ?? ''),
+            'show_toss_banner' => (bool) ($m['show_toss_banner'] ?? false),
+            'toss_status' => (string) ($m['toss_status'] ?? ''),
+            'toss_text' => (string) ($m['toss_text'] ?? ''),
+            'is_live' => (bool) ($m['is_live'] ?? false),
+            'is_completed' => (bool) ($m['is_completed'] ?? false),
+            'server_updated_at' => $m['server_updated_at'] ?? ($m['updated_at'] ?? null),
+        ];
     }
 }

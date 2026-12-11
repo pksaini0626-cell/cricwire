@@ -216,6 +216,9 @@ class LiveMatchController extends Controller
                     18
                 );
             }
+            if (!$includeCommentary) {
+                unset($data['commentary']);
+            }
             $data['server_updated_at'] = $data['server_updated_at'] ?? ($data['updated_at'] ?? now()->toIso8601String());
             $data['server_fetched_at'] = $data['server_updated_at'];
             $data['poll_interval_ms'] = $data['poll_interval_ms'] ?? ($bucket === 'live' ? 8000 : 15000);
