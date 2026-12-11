@@ -3,6 +3,7 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request; // Ye line add karein
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -13,11 +14,20 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // TrustProxies ko yahan configure karein
+        $middleware->trustProxies(
+            at: '*',
+            headers: Request::HEADER_X_FORWARDED_FOR |
+                     Request::HEADER_X_FORWARDED_HOST |
+                     Request::HEADER_X_FORWARDED_PORT |
+                     Request::HEADER_X_FORWARDED_PROTO
+        );
+
         $middleware->prepend(
-            // \App\Http\Middleware\CrawlerApiShield::class,
+            \App\Http\Middleware\CrawlerApiShield::class,
         );
         $middleware->prepend(
-            // \App\Http\Middleware\HandleSeoRedirects::class,
+            \App\Http\Middleware\HandleSeoRedirects::class,
         );
         $middleware->web(append: [
             \App\Http\Middleware\CaptureReferralCode::class,
@@ -25,7 +35,6 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\TrackPageViews::class,
         ]);
     })
-    ->withTrustProxies(fn () => true)
     ->withExceptions(function (Exceptions $exceptions): void {
         //
     })->create();
