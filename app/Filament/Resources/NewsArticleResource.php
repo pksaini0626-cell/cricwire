@@ -11,6 +11,7 @@ use Filament\Forms\Set;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
+use AmidEsfahani\FilamentTinyEditor\TinyEditor;
 use Filament\Tables\Table;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
@@ -89,32 +90,14 @@ class NewsArticleResource extends Resource
                 Forms\Components\Section::make('Article Full Content')
                     ->description('Write, rewrite, format headings, embed inline images, and insert CTAs just like WordPress.')
                     ->schema([
-                        Forms\Components\RichEditor::make('content')
+                        TinyEditor::make('content')
                             ->label('Article Full Content')
-                            ->required()
-                            ->columnSpanFull()
+                            ->profile('full')
                             ->fileAttachmentsDisk('public')
                             ->fileAttachmentsDirectory('news-content')
-                            ->fileAttachmentsVisibility('public')
-                            ->toolbarButtons([
-                                'attachFiles',
-                                'blockquote',
-                                'bold',
-                                'bulletList',
-                                'codeBlock',
-                                'h2',
-                                'h3',
-                                'italic',
-                                'link',
-                                'orderedList',
-                                'redo',
-                                'strike',
-                                'underline',
-                                'undo',
-                            ])
-                            ->extraInputAttributes([
-                                'style' => 'min-height: 450px; font-size: 16px; line-height: 1.75;',
-                            ]),
+                            ->minHeight(500)
+                            ->required()
+                            ->columnSpanFull(),
 
                         // Quick WordPress-style Custom CTA / Shortcode Inserter Helper
                         Forms\Components\Actions::make([
