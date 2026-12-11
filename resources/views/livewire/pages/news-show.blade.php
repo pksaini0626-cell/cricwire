@@ -98,7 +98,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
 
             <!-- LEFT COLUMN: Main Article (lg:col-span-8) -->
-            <article class="lg:col-span-8 space-y-6">
+            <article class="lg:col-span-8 min-w-0 space-y-6">
 
                 <!-- Category Pill & Timestamps -->
                 <div class="flex flex-wrap items-center justify-between gap-3 pb-1 border-b border-white/5">
@@ -578,15 +578,11 @@
         .article-content .table-wrapper,
         .article-content table {
             width: 100%;
+            max-width: 100%;
             margin: 1.6rem 0;
             border-collapse: collapse;
             overflow-x: auto;
             display: block;
-        }
-        @media (min-width: 640px) {
-            .article-content table {
-                display: table;
-            }
         }
         .article-content th {
             background: rgba(245, 158, 11, 0.14);

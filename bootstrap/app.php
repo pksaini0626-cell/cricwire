@@ -25,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\TrackPageViews::class,
         ]);
     })
+    ->withTrustProxies(fn () => true)
     ->withExceptions(function (Exceptions $exceptions): void {
         //
     })->create();
