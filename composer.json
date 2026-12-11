@@ -18,7 +18,7 @@
         "laravel/socialite": "^5.31",
         "laravel/tinker": "^2.10.1",
         "livewire/livewire": "^3.5",
-        "predis/predis": "^3.7"
+        "predis/predis": "^3.8"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
