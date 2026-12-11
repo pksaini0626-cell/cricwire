@@ -5,6 +5,10 @@ namespace App\Livewire\Pages;
 use App\Helpers\CricketMatchFormatter;
 use App\Helpers\CricketSlugHelper;
 use App\Http\Controllers\Cricket\CompletedMatchController;
+<<<<<<< HEAD
+=======
+use App\Http\Controllers\Cricket\SessionController;
+>>>>>>> 6961488 (Remove exposed Google OAuth client ID from .envproduction)
 use App\Models\ManagedMatch;
 use App\Models\NewsArticle;
 use App\Services\Cricket\ApiCricketService;
@@ -212,6 +216,7 @@ class MatchDetail extends Component
             }
         }
 
+<<<<<<< HEAD
         $completion = CricketLiveApiService::detectMatchCompletion($match, $match['scorecard'] ?? []);
         if ($isEventLive) {
             $this->isCompleted = false;
@@ -226,17 +231,58 @@ class MatchDetail extends Component
         $scorecardData = is_array($match['scorecard'] ?? null) ? $match['scorecard'] : [];
         $commentaryData = is_array($match['commentary'] ?? null) ? $match['commentary'] : [];
         $matchFacts = is_array($match['facts'] ?? null) ? $match['facts'] : [];
+=======
+        $completion = CricketLiveApiService::detectMatchCompletion($match, $scorecard ?? []);
+        $this->isCompleted = $isCompletedStatus || $isCompletedResult || $completion['is_completed'] || CompletedMatchController::isFinishedMatch($match) || $apiService->isFinishedMatch($this->matchId);
+>>>>>>> 6961488 (Remove exposed Google OAuth client ID from .envproduction)
 
         if ($this->isCompleted) {
             $match['is_live'] = false;
             $match['match_status'] = 'Finished';
+<<<<<<< HEAD
             try {
                 $finishedPayload = app(\App\Http\Controllers\Cricket\FinishedMatchController::class)->getOrArchive($this->matchId, $match);
                 if (is_array($finishedPayload) && !empty($finishedPayload)) {
+=======
+            $finalLabel = $completion['status_label'] ?: ($match['result'] ?? 'Completed');
+            if (preg_match('/^(match in progress|live|ball in progress|in progress)$/i', trim((string) ($match['result'] ?? '')))) {
+                $match['result'] = $finalLabel;
+            }
+            if (empty($match['result'])) {
+                $match['result'] = $finalLabel;
+            }
+        }
+
+        // Pre-Match & Playing XI Archived Lookups (0 Upstream API calls!)
+        $preMatchData = $apiService->getPreMatchArchivedData($this->matchId);
+        $archivedXI = $apiService->getArchivedPlayingXI($this->matchId);
+
+        if ($preMatchData) {
+            if (empty($matchFacts) && !empty($preMatchData['facts'])) {
+                $matchFacts = $preMatchData['facts'];
+            }
+            if (empty($match['venue']) && !empty($preMatchData['venue'])) {
+                $match['venue'] = $preMatchData['venue'];
+            }
+            if (empty($match['toss']) && !empty($preMatchData['toss'])) {
+                $match['toss'] = $preMatchData['toss'];
+            }
+        }
+
+        // When match is completed, delegate to CompletedMatchController (DB-first JSON, 0 API calls on repeat) and disable commentary
+        if ($this->isCompleted) {
+            $this->commentaryUnavailable = true;
+            $commentaryData = [];
+
+            try {
+                $finishedPayload = app(CompletedMatchController::class)->getOrStoreFinishedMatch($this->matchId, $match);
+                if (!empty($finishedPayload)) {
+>>>>>>> 6961488 (Remove exposed Google OAuth client ID from .envproduction)
                     $match = array_merge($match, $finishedPayload);
                     if (!empty($finishedPayload['scorecard']) && is_array($finishedPayload['scorecard'])) {
                         $scorecardData = $finishedPayload['scorecard'];
                     }
+<<<<<<< HEAD
                     if (!empty($finishedPayload['facts']) && is_array($finishedPayload['facts'])) {
                         $matchFacts = array_merge($matchFacts, $finishedPayload['facts']);
                     }
@@ -246,6 +292,11 @@ class MatchDetail extends Component
                     'match_id' => $this->matchId,
                     'error' => $e->getMessage(),
                 ]);
+=======
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error("Failed loading finished match {$this->matchId}: " . $e->getMessage());
+>>>>>>> 6961488 (Remove exposed Google OAuth client ID from .envproduction)
             }
         } else {
             if (empty($scorecardData)) {

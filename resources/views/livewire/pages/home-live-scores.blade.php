@@ -147,7 +147,7 @@
                 if (!document.hidden && this.activeTab === 'live' && this.isUserActive()) {
                     this.fetchHomeData();
                 }
-            }, 5000);
+            }, 12000);
         },
         async refreshOnce() {
             this.isRefreshing = true;

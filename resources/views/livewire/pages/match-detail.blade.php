@@ -171,7 +171,7 @@
                     @else
                         <span class="w-6 h-6 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-bold flex items-center justify-center shrink-0">{{ $homeInitials }}</span>
                     @endif
-                    <span class="text-amber-400 font-medium">{{ $teamAShort }}</span>
+                    <span class="text-amcsber-400 font-medium">{{ $teamAShort }}</span>
                     <span>{{ $scoreA !== '' ? $scoreA : ($isUpcoming ? 'Yet to bat' : '-') }}</span>
                     @if($homeRr !== '')
                         <span class="text-[11px] text-slate-400">RR {{ $homeRr }}</span>

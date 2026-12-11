@@ -158,6 +158,9 @@ Route::get('/api/firebase/config', [\App\Http\Controllers\PushSubscriptionContro
 
 
 Route::get('/api/finished-match/{matchId}', [\App\Http\Controllers\Cricket\CompletedMatchController::class, 'showJson'])->name('api.finished-match.show');
+<<<<<<< HEAD
 
 Route::post('/analytics/click', [\App\Http\Controllers\AnalyticsController::class, 'trackClick'])->name('analytics.click');
 Route::get('/analytics/summary', [\App\Http\Controllers\AnalyticsController::class, 'summary'])->name('analytics.summary');
+=======
+>>>>>>> 6961488 (Remove exposed Google OAuth client ID from .envproduction)
