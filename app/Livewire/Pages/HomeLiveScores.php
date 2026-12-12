@@ -14,6 +14,7 @@ use App\Services\Cricket\MatchStateNormalizer;
 use App\Services\CricGemsService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Livewire\Component;
 
 class HomeLiveScores extends Component
@@ -92,33 +93,50 @@ class HomeLiveScores extends Component
             $items
         ));
 
-        if (config('services.cricketapi.provider') === 'api-cricket.com') {
-            $apiCricket = app(\App\Services\Cricket\ApiCricketService::class);
-            $liveMatches = $formatList($apiCricket->getLiveScores());
-            $events = $apiCricket->getEvents(
-                now('Asia/Kolkata')->subDays(2)->format('Y-m-d'),
-                now('Asia/Kolkata')->addDays(4)->format('Y-m-d')
-            );
-            $upcomingMatches = $formatList($events['upcoming'] ?? []);
-            $todayUpcomingMatches = $formatList($apiService->filterTodayUpcomingMatches($upcomingMatches));
-            $finishedMatches = $formatList($events['recent'] ?? []);
+        $provider = (string) config('services.cricketapi.provider');
+        $matchBundle = Cache::remember("home:matches_bundle:v1:{$provider}", 8, function () use (
+            $provider,
+            $formatList,
+            $liveController,
+            $upcomingController,
+            $finishedController,
+            $apiService
+        ) {
+            if ($provider === 'api-cricket.com') {
+                $apiCricket = app(\App\Services\Cricket\ApiCricketService::class);
+                $liveMatches = $formatList($apiCricket->getLiveScores());
+                $events = $apiCricket->getEvents(
+                    now('Asia/Kolkata')->subDay()->format('Y-m-d'),
+                    now('Asia/Kolkata')->addDay()->format('Y-m-d')
+                );
+                $upcomingMatches = $formatList($events['upcoming'] ?? []);
+                $todayUpcomingMatches = $formatList($apiService->filterTodayUpcomingMatches($upcomingMatches));
+                $finishedMatches = $formatList($events['recent'] ?? []);
 
-            // Time sort, no pinning
-            usort($liveMatches, fn ($a, $b) => ($a['start_time_ist'] ?? 0) <=> ($b['start_time_ist'] ?? 0));
-            usort($upcomingMatches, fn ($a, $b) => ($a['start_time_ist'] ?? 0) <=> ($b['start_time_ist'] ?? 0));
-            usort($finishedMatches, fn ($a, $b) => ($b['start_time_ist'] ?? 0) <=> ($a['start_time_ist'] ?? 0));
-        } else {
-            $liveMatches = $apiService->enrichMatchesWithTossState($formatList($liveController->getLiveMatches()), false);
-            $upcomingMatches = $formatList($upcomingController->getUpcomingMatches());
-            $todayUpcomingMatches = $apiService->enrichMatchesWithTossState($formatList($apiService->filterTodayUpcomingMatches($upcomingMatches)), false);
-            $finishedMatches = $formatList($finishedController->getFinishedMatches());
-        }
+                // Time sort, no pinning
+                usort($liveMatches, fn ($a, $b) => ($a['start_time_ist'] ?? 0) <=> ($b['start_time_ist'] ?? 0));
+                usort($upcomingMatches, fn ($a, $b) => ($a['start_time_ist'] ?? 0) <=> ($b['start_time_ist'] ?? 0));
+                usort($finishedMatches, fn ($a, $b) => ($b['start_time_ist'] ?? 0) <=> ($a['start_time_ist'] ?? 0));
+            } else {
+                $liveMatches = $apiService->enrichMatchesWithTossState($formatList($liveController->getLiveMatches()), false);
+                $upcomingMatches = $formatList($upcomingController->getUpcomingMatches());
+                $todayUpcomingMatches = $apiService->enrichMatchesWithTossState($formatList($apiService->filterTodayUpcomingMatches($upcomingMatches)), false);
+                $finishedMatches = $formatList($finishedController->getFinishedMatches());
+            }
 
-        // Never show Not Covered (is_covered = false) or skipped-series matches anywhere on the homescreen
-        $liveMatches = $apiService->filterAllowedMatches($liveMatches);
-        $upcomingMatches = $apiService->filterAllowedMatches($upcomingMatches);
-        $todayUpcomingMatches = $apiService->filterAllowedMatches($todayUpcomingMatches);
-        $finishedMatches = $apiService->filterAllowedMatches($finishedMatches);
+            // Never show Not Covered (is_covered = false) or skipped-series matches anywhere on the homescreen
+            return [
+                'liveMatches' => $apiService->filterAllowedMatches($liveMatches),
+                'upcomingMatches' => $apiService->filterAllowedMatches($upcomingMatches),
+                'todayUpcomingMatches' => $apiService->filterAllowedMatches($todayUpcomingMatches),
+                'finishedMatches' => $apiService->filterAllowedMatches($finishedMatches),
+            ];
+        });
+
+        $liveMatches = $matchBundle['liveMatches'];
+        $upcomingMatches = $matchBundle['upcomingMatches'];
+        $todayUpcomingMatches = $matchBundle['todayUpcomingMatches'];
+        $finishedMatches = $matchBundle['finishedMatches'];
 
         // Pagination bounds calculation
         $upcomingTotal = count($upcomingMatches);
@@ -134,7 +152,10 @@ class HomeLiveScores extends Component
         }
 
         // Paginated slices for upcoming and finished
-        $paginatedUpcomingMatches = $apiService->enrichMatchesWithTossState(array_slice($upcomingMatches, ($this->upcomingPage - 1) * $this->perPage, $this->perPage), false);
+        $paginatedUpcomingMatches = array_slice($upcomingMatches, ($this->upcomingPage - 1) * $this->perPage, $this->perPage);
+        if ($this->activeTab === 'upcoming' && !empty($paginatedUpcomingMatches)) {
+            $paginatedUpcomingMatches = $apiService->enrichMatchesWithTossState($paginatedUpcomingMatches, false);
+        }
         $paginatedFinishedMatches = array_slice($finishedMatches, ($this->finishedPage - 1) * $this->perPage, $this->perPage);
 
         // Hydrate missing finished scores for the active finished page (DB archive + once-per-match scorecard lookup)
@@ -160,32 +181,40 @@ class HomeLiveScores extends Component
             default => $liveMatches,
         };
 
-        $featuredNews = \App\Models\NewsArticle::where('status', 'published')
-            ->where('is_featured', true)
-            ->latest('published_at')
-            ->take(2)
-            ->get();
-
-        if ($featuredNews->isEmpty()) {
-            $featuredNews = \App\Models\NewsArticle::where('status', 'published')
+        $featuredNews = Cache::remember('home:featured_news:v1', 300, function () {
+            $featured = \App\Models\NewsArticle::where('status', 'published')
+                ->where('is_featured', true)
                 ->latest('published_at')
-                ->take(1)
+                ->take(2)
                 ->get();
-        }
 
-        $recentNews = \App\Models\NewsArticle::where('status', 'published')
-            ->latest('published_at')
-            ->take(5)
-            ->get();
+            if ($featured->isEmpty()) {
+                $featured = \App\Models\NewsArticle::where('status', 'published')
+                    ->latest('published_at')
+                    ->take(1)
+                    ->get();
+            }
 
-        $activePoll = \App\Models\Poll::where('is_active', true)
-            ->where('question', 'not like', '%Team A and Team B%')
-            ->where('option_a', '!=', 'Team A')
-            ->where('option_b', '!=', 'Team B')
-            ->where('question', 'not like', '%TBD%')
-            ->where('question', 'not like', '%TBA%')
-            ->latest()
-            ->first();
+            return $featured;
+        });
+
+        $recentNews = Cache::remember('home:recent_news:v1', 300, function () {
+            return \App\Models\NewsArticle::where('status', 'published')
+                ->latest('published_at')
+                ->take(5)
+                ->get();
+        });
+
+        $activePoll = Cache::remember('home:active_poll:v1', 120, function () {
+            return \App\Models\Poll::where('is_active', true)
+                ->where('question', 'not like', '%Team A and Team B%')
+                ->where('option_a', '!=', 'Team A')
+                ->where('option_b', '!=', 'Team B')
+                ->where('question', 'not like', '%TBD%')
+                ->where('question', 'not like', '%TBA%')
+                ->latest()
+                ->first();
+        });
 
         $seoData = class_exists(\App\Services\Seo\CricketSeoService::class)
             ? \App\Services\Seo\CricketSeoService::forHome()

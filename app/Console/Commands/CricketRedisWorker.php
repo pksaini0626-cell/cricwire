@@ -446,8 +446,8 @@ class CricketRedisWorker extends Command
 
         // Sync getEvents() every 5 minutes
         if (Cache::add('cricket:apicricket:events_sync_5m', 1, 300)) {
-            $dateStart = now('Asia/Kolkata')->subDays(2)->format('Y-m-d');
-            $dateStop = now('Asia/Kolkata')->addDays(4)->format('Y-m-d');
+            $dateStart = now('Asia/Kolkata')->subDay()->format('Y-m-d');
+            $dateStop = now('Asia/Kolkata')->addDay()->format('Y-m-d');
             $events = $apiCricket->getEvents($dateStart, $dateStop);
 
             foreach ($events['all'] ?? [] as $ev) {

@@ -33,7 +33,7 @@ class ApiCricketService
     private function getBulkEvents(bool $forceRefresh = false, ?string $dateStart = null, ?string $dateStop = null): array
     {
         $dateStart = $dateStart ?: now('Asia/Kolkata')->subDay()->format('Y-m-d');
-        $dateStop = $dateStop ?: now('Asia/Kolkata')->addDays(7)->format('Y-m-d');
+        $dateStop = $dateStop ?: now('Asia/Kolkata')->addDay()->format('Y-m-d');
         $bulkKey = "cricket:v2:bulk:events:{$dateStart}:{$dateStop}";
 
         if (!$forceRefresh) {
